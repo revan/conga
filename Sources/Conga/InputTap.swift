@@ -26,6 +26,8 @@ final class InputTap: Sendable {
         var clicks = ClickFilter()
         var scrollTap: CFMachPort?
         var clickTap: CFMachPort?
+        var scrollSwitch = TapSwitch()
+        var clickSwitch = TapSwitch()
         var watchesClicks = false
         /// Where a neutralised click's mouse-up is delivered.
         var dropPoint = CGPoint.zero
@@ -76,7 +78,7 @@ final class InputTap: Sendable {
             if newValue { installTapsIfNeeded() }
             state.withLockUnchecked { state in
                 state.scrolls.isBlocking = newValue
-                Self.updateTapsEnabled(state)
+                Self.updateTapsEnabled(&state)
             }
         }
     }
@@ -86,7 +88,7 @@ final class InputTap: Sendable {
         set {
             state.withLockUnchecked { state in
                 state.watchesClicks = newValue
-                Self.updateTapsEnabled(state)
+                Self.updateTapsEnabled(&state)
             }
         }
     }
@@ -130,7 +132,10 @@ final class InputTap: Sendable {
         state.withLockUnchecked { state in
             state.scrollTap = scrollTap
             state.clickTap = clickTap
-            Self.updateTapsEnabled(state)
+            // A tap starts out enabled.
+            state.scrollSwitch = TapSwitch(isEnabled: true)
+            state.clickSwitch = TapSwitch(isEnabled: true)
+            Self.updateTapsEnabled(&state)
         }
         nonisolated(unsafe) let sources = [scrollTap, clickTap].map { CFMachPortCreateRunLoopSource(nil, $0, 0) }
         let thread = Thread {
@@ -148,15 +153,19 @@ final class InputTap: Sendable {
         state.withLockUnchecked { state in
             switch type {
             case .tapDisabledByTimeout, .tapDisabledByUserInput:
-                NSLog("Conga: scroll event tap was disabled by the system")
-                Self.updateTapsEnabled(state)
+                // Also delivered when the tap was switched off on purpose.
+                if let tap = state.scrollTap,
+                   let enable = state.scrollSwitch.disabled(wanted: state.scrolls.isActive) {
+                    NSLog("Conga: scroll event tap was disabled by the system; enabling it again")
+                    CGEvent.tapEnable(tap: tap, enable: enable)
+                }
                 return false
             case .scrollWheel:
                 let drops = state.scrolls.dropsScroll(
                     phase: Int(event.getIntegerValueField(.scrollWheelEventScrollPhase)),
                     momentumPhase: Int(event.getIntegerValueField(.scrollWheelEventMomentumPhase))
                 )
-                Self.updateTapsEnabled(state)
+                Self.updateTapsEnabled(&state)
                 return drops
             default:
                 return state.scrolls.dropsGesture()
@@ -180,8 +189,12 @@ final class InputTap: Sendable {
                 if moves { event.location = state.dropPoint }
                 return (.up(location, moved: moves), false, state.onClick)
             default:
-                NSLog("Conga: click event tap was disabled by the system")
-                Self.updateTapsEnabled(state)
+                // The tap was disabled, by the system or on purpose.
+                if let tap = state.clickTap,
+                   let enable = state.clickSwitch.disabled(wanted: state.watchesClicks) {
+                    NSLog("Conga: click event tap was disabled by the system; enabling it again")
+                    CGEvent.tapEnable(tap: tap, enable: enable)
+                }
                 return (nil, false, nil)
             }
         }
@@ -189,8 +202,13 @@ final class InputTap: Sendable {
         return drops
     }
 
-    private static func updateTapsEnabled(_ state: State) {
-        if let tap = state.scrollTap { CGEvent.tapEnable(tap: tap, enable: state.scrolls.isActive) }
-        if let tap = state.clickTap { CGEvent.tapEnable(tap: tap, enable: state.watchesClicks) }
+    /// Switches each tap to match what it is wanted for, if it does not already.
+    private static func updateTapsEnabled(_ state: inout State) {
+        if let tap = state.scrollTap, let enable = state.scrollSwitch.set(state.scrolls.isActive) {
+            CGEvent.tapEnable(tap: tap, enable: enable)
+        }
+        if let tap = state.clickTap, let enable = state.clickSwitch.set(state.watchesClicks) {
+            CGEvent.tapEnable(tap: tap, enable: enable)
+        }
     }
 }

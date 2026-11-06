@@ -135,7 +135,10 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   closes keeps dropping that scroll's remaining phases and momentum until a new scroll starts.
   The tap is enabled only while there is something to drop, and runs on its own thread: while
   it is enabled the window server holds every scroll event until it answers, and waiting on
-  the main thread, busy drawing the overlay, froze the overlay and the gestures. A tap that drops events needs
+  the main thread, busy drawing the overlay, froze the overlay and the gestures. Switching a
+  tap off can itself deliver a "tap disabled" event to it; `TapSwitch` switches a tap only when
+  its state changes and re-enables a disabled tap only if it is wanted, because answering that
+  event by switching the tap off again once looped forever at ~40% CPU. A tap that drops events needs
   Accessibility permission, asked for at launch; without it scrolling passes through (the
   log says so), the taps are created as soon as it is granted (checked every 2 s) or the overlay opens, so granting needs no restart, and
   like Screen Recording it has to be granted again after each `scripts/bundle.sh`. Scrolling
