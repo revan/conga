@@ -6,11 +6,15 @@ public struct WorkspaceWindow: Equatable, Sendable {
     public var id: Int
     public var appName: String
     public var title: String
+    /// False for a window AeroSpace does not manage, such as some popups, found on screen
+    /// instead. AeroSpace cannot focus it.
+    public var isTracked: Bool
 
-    public init(id: Int, appName: String, title: String) {
+    public init(id: Int, appName: String, title: String, isTracked: Bool = true) {
         self.id = id
         self.appName = appName
         self.title = title
+        self.isTracked = isTracked
     }
 
     /// What to show in place of a preview: the title, or the app's name for an untitled window.
@@ -25,12 +29,22 @@ public struct Workspace: Equatable, Sendable {
     public var windows: [WorkspaceWindow]
     /// AeroSpace's ID for the monitor the workspace is on, if known.
     public var monitor: Int?
+    /// The ID of the focused window, if it is one of `windows`.
+    public var focusedWindow: Int?
 
-    public init(name: String, isFocused: Bool, windows: [WorkspaceWindow], monitor: Int? = nil) {
+    public init(name: String, isFocused: Bool, windows: [WorkspaceWindow], monitor: Int? = nil, focusedWindow: Int? = nil) {
         self.name = name
         self.isFocused = isFocused
         self.windows = windows
         self.monitor = monitor
+        self.focusedWindow = focusedWindow
+    }
+
+    /// Where the window switcher starts: the focused window, if this workspace has it, or
+    /// the first.
+    public var startingWindow: Int? {
+        guard !windows.isEmpty else { return nil }
+        return windows.firstIndex { $0.id == focusedWindow } ?? 0
     }
 }
 
@@ -44,9 +58,21 @@ public enum WorkspaceOverview {
     /// Prints a line of JSON when it starts and again every time the focused workspace changes.
     /// AeroSpace has had `subscribe` since 0.21; older versions fail it.
     public static let subscribeToFocusCommand = "aerospace subscribe focused-workspace-changed"
+    /// The focused window's ID; fails when no window has focus.
+    public static let focusedWindowCommand = "aerospace list-windows --focused --format '%{window-id}'"
+    /// The workspace shown on each monitor, one name per line.
+    public static let visibleWorkspacesCommand = "aerospace list-workspaces --monitor all --visible"
+    /// Each monitor's ID with its index in `NSScreen.screens`, counting from 1, for `screens(inJSON:)`.
+    public static let screensCommand =
+        "aerospace list-monitors --json --format '%{monitor-id}%{monitor-appkit-nsscreen-screens-id}'"
 
     public static func switchCommand(to workspace: String) -> String {
         "aerospace workspace \(workspace)"
+    }
+
+    /// Focuses the window with AeroSpace's ID `window`, switching to its workspace.
+    public static func focusWindowCommand(_ window: Int) -> String {
+        "aerospace focus --window-id \(window)"
     }
 
     /// Moves the window with AeroSpace's ID `window` to `workspace`, and focus with it.
@@ -76,6 +102,71 @@ public enum WorkspaceOverview {
             case workspace
             case monitor = "monitor-id"
         }
+    }
+
+    private struct ScreenEntry: Decodable {
+        var monitor: Int
+        var screen: Int
+
+        enum CodingKeys: String, CodingKey {
+            case monitor = "monitor-id"
+            case screen = "monitor-appkit-nsscreen-screens-id"
+        }
+    }
+
+    /// Each monitor's index in `NSScreen.screens`, counting from 1, by AeroSpace's monitor ID,
+    /// from `screensCommand`'s output. Output that is not the expected JSON gives none.
+    public static func screens(inJSON data: Data) -> [Int: Int] {
+        guard let entries = try? JSONDecoder().decode([ScreenEntry].self, from: data) else { return [:] }
+        return Dictionary(entries.map { ($0.monitor, $0.screen) }) { first, _ in first }
+    }
+
+    /// The workspace shown on each screen, by its index in `NSScreen.screens` counting from 1,
+    /// from `visibleWorkspacesCommand`'s output, the monitor each workspace is on and each
+    /// monitor's screen.
+    public static func visibleWorkspaces(_ output: String, monitors: [String: Int], screens: [Int: Int]) -> [Int: String] {
+        var visible: [Int: String] = [:]
+        for line in output.split(whereSeparator: \.isNewline) {
+            let name = line.trimmingCharacters(in: .whitespaces)
+            if let monitor = monitors[name], let screen = screens[monitor] { visible[screen] = name }
+        }
+        return visible
+    }
+
+    /// The ID of the focused window, from `focusedWindowCommand`'s output.
+    public static func focusedWindow(in output: String) -> Int? {
+        Int(output.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// `workspaces` with `focusedWindow` set on the one that has the window.
+    public static func markFocusedWindow(_ window: Int?, in workspaces: [Workspace]) -> [Workspace] {
+        workspaces.map { workspace in
+            var workspace = workspace
+            workspace.focusedWindow = workspace.windows.contains { $0.id == window } ? window : nil
+            return workspace
+        }
+    }
+
+    /// `workspaces` with each of `untracked`, windows AeroSpace does not manage, added after
+    /// the others on the workspace shown on its screen: they are never hidden, so that is where
+    /// they are. A window on no known screen, or whose screen shows a workspace that is not in
+    /// the row, is left out, and so is one AeroSpace does list.
+    public static func adding(
+        untracked: [(window: WorkspaceWindow, screen: Int?)],
+        to workspaces: [Workspace],
+        visible: [Int: String]
+    ) -> [Workspace] {
+        var workspaces = workspaces
+        let tracked = Set(workspaces.flatMap(\.windows).map(\.id))
+        for (window, screen) in untracked where !tracked.contains(window.id) {
+            guard let screen, let name = visible[screen],
+                  let index = workspaces.firstIndex(where: { $0.name == name })
+            else { continue }
+            var window = window
+            window.isTracked = false
+            workspaces[index].windows.append(window)
+        }
+        return workspaces
     }
 
     /// The monitor each workspace is on, by workspace name, from `monitorsCommand`'s output.
@@ -147,25 +238,26 @@ extension WorkspaceOverview {
         for workspace in workspaces where !workspace.windows.isEmpty {
             windows[workspace.name] = workspace.windows
         }
-        return row(windows: windows, focused: focused, monitors: monitors)
+        let focusedWindow = workspaces.lazy.compactMap(\.focusedWindow).first
+        return markFocusedWindow(focusedWindow, in: row(windows: windows, focused: focused, monitors: monitors))
     }
 }
 
-/// Picks a workspace from how far the fingers have moved sideways during one swipe up: the
-/// focused workspace to begin with, and one further along the row for every `step`.
+/// Picks an item in a row from how far the fingers have moved sideways during one swipe: the
+/// starting item to begin with, and one further along the row for every `step`.
 ///
 /// With acceleration, sideways movement counts for more the faster the fingers go, like the
-/// pointer: a slow movement moves the selection one workspace at a time, a quick one jumps
+/// pointer: a slow movement moves the selection one item at a time, a quick one jumps
 /// several. Each frame's movement is multiplied by `1 + acceleration × speed`, the speed in
 /// trackpad widths per second above `speedThreshold`, smoothed over a few frames.
 ///
 /// The row does not wrap. Moving past either end drags the starting point along, so that
 /// turning back takes effect at once, as it does for a swipe.
-public struct WorkspaceSeeker: Sendable {
+public struct RowSeeker: Sendable {
     /// Sideways travel, as a fraction of trackpad width, that moves the selection by one.
     public static let step = 0.10
     /// Speeds below this, in trackpad widths per second, are not accelerated, so that slow,
-    /// deliberate seeking stays one workspace per step.
+    /// deliberate seeking stays one item per step.
     public static let speedThreshold = 0.2
     /// The most a frame's movement is multiplied by, however fast the fingers go.
     public static let maximumGain = 8.0
@@ -186,18 +278,27 @@ public struct WorkspaceSeeker: Sendable {
         self.acceleration = max(acceleration, 0)
     }
 
-    /// Selects a workspace for fingers `offset` from where the swipe started, at `timestamp`
-    /// seconds.
-    public mutating func select(offset: Double, timestamp: Double = 0, in workspaces: [Workspace]) -> Workspace? {
+    /// A seeker whose fingers are at `offset` now, so that only movement from here selects.
+    public init(acceleration: Double = 0, startingAt offset: Double, timestamp: Double = 0) {
+        self.init(acceleration: acceleration)
+        origin = offset
+        position = offset
+        last = (offset, timestamp)
+    }
+
+    /// Selects one of `count` items for fingers `offset` from where the swipe started, at
+    /// `timestamp` seconds, counting from the item at `start`. With no `start`, nothing is
+    /// selected until the fingers move, and then the row is entered from the end they left.
+    public mutating func select(offset: Double, timestamp: Double = 0, count: Int, start: Int?) -> Int? {
         advance(to: offset, at: timestamp)
-        guard let limits = Self.limits(in: workspaces) else { return nil }
+        guard let limits = Self.limits(count: count, start: start) else { return nil }
         let steps = rawSteps
         if steps < limits.lowerBound {
             origin = position - Double(limits.lowerBound) * Self.step
         } else if steps > limits.upperBound {
             origin = position - Double(limits.upperBound) * Self.step
         }
-        return selection(in: workspaces)
+        return selection(count: count, start: start)
     }
 
     /// Keeps the selection where it is and measures the next offset from wherever it is, so
@@ -227,29 +328,71 @@ public struct WorkspaceSeeker: Sendable {
         position += delta * gain
     }
 
-    /// The workspace that the last offset selects among `workspaces`.
-    public func selection(in workspaces: [Workspace]) -> Workspace? {
-        guard let limits = Self.limits(in: workspaces) else { return nil }
+    /// The index that the last offset selects among `count` items, counting from `start`.
+    public func selection(count: Int, start: Int?) -> Int? {
+        guard let limits = Self.limits(count: count, start: start) else { return nil }
         let steps = min(max(rawSteps, limits.lowerBound), limits.upperBound)
-        if let focused = workspaces.firstIndex(where: \.isFocused) {
-            return workspaces[focused + steps]
+        if let start {
+            return min(start, count - 1) + steps
         }
-        // The focused workspace is not in the row: come in from the end the fingers left.
+        // Nothing to start from: come in from the end the fingers left.
         if steps == 0 { return nil }
-        return workspaces[steps > 0 ? steps - 1 : workspaces.count + steps]
+        return steps > 0 ? steps - 1 : count + steps
     }
 
     private var rawSteps: Int {
         Int(((position - origin) / Self.step).rounded())
     }
 
-    /// How many steps there are to each end of the row.
-    private static func limits(in workspaces: [Workspace]) -> ClosedRange<Int>? {
-        guard !workspaces.isEmpty else { return nil }
-        if let focused = workspaces.firstIndex(where: \.isFocused) {
-            return -focused...(workspaces.count - 1 - focused)
+    /// How many steps there are to each end of the row. A `start` past the end, as when the
+    /// row shrinks under the fingers, counts as the last item.
+    private static func limits(count: Int, start: Int?) -> ClosedRange<Int>? {
+        guard count > 0 else { return nil }
+        if let start {
+            let start = min(max(start, 0), count - 1)
+            return -start...(count - 1 - start)
         }
-        return -workspaces.count...workspaces.count
+        return -count...count
+    }
+}
+
+/// Picks a workspace from how far the fingers have moved sideways during one swipe up: the
+/// focused workspace to begin with, and one further along the row for every `step`, as
+/// `RowSeeker` describes. If the focused workspace is not in the row, nothing is selected
+/// until the fingers move.
+public struct WorkspaceSeeker: Sendable {
+    public static let step = RowSeeker.step
+    public static let speedThreshold = RowSeeker.speedThreshold
+    public static let maximumGain = RowSeeker.maximumGain
+    public static let smoothing = RowSeeker.smoothing
+
+    private var row: RowSeeker
+
+    public var acceleration: Double { row.acceleration }
+
+    public init(acceleration: Double = 0) {
+        row = RowSeeker(acceleration: acceleration)
+    }
+
+    /// Selects a workspace for fingers `offset` from where the swipe started, at `timestamp`
+    /// seconds.
+    public mutating func select(offset: Double, timestamp: Double = 0, in workspaces: [Workspace]) -> Workspace? {
+        row.select(offset: offset, timestamp: timestamp, count: workspaces.count, start: Self.start(in: workspaces))
+            .map { workspaces[$0] }
+    }
+
+    /// Keeps the selection where it is and measures the next offset from wherever it is.
+    public mutating func resume() {
+        row.resume()
+    }
+
+    /// The workspace that the last offset selects among `workspaces`.
+    public func selection(in workspaces: [Workspace]) -> Workspace? {
+        row.selection(count: workspaces.count, start: Self.start(in: workspaces)).map { workspaces[$0] }
+    }
+
+    private static func start(in workspaces: [Workspace]) -> Int? {
+        workspaces.firstIndex(where: \.isFocused)
     }
 }
 
@@ -321,6 +464,34 @@ public enum WorkspaceOverviewLayout {
                 width: width,
                 height: height
             )
+        }
+    }
+
+    /// Where the window switcher's previews of `sizes` go: in one row, `spacing` apart, centred
+    /// on `centerX`, with their bottoms at `bottom`. Each is as tall as `height` allows, or all
+    /// are scaled down together until the row fits in `width` around `centerX`'s screen,
+    /// from `minX` to `minX + width`. A row that would run off an edge is moved in from it.
+    public static func switcherFrames(
+        sizes: [CGSize],
+        centerX: Double,
+        bottom: Double,
+        height: Double,
+        minX: Double,
+        width: Double,
+        spacing: Double
+    ) -> [CGRect] {
+        guard !sizes.isEmpty else { return [] }
+        let widths = sizes.map { $0.height > 0 && $0.width > 0 ? $0.width / $0.height * height : height * 1.6 }
+        let gaps = spacing * Double(sizes.count - 1)
+        let natural = widths.reduce(0, +)
+        let scale = natural + gaps > width ? max(width - gaps, 0) / natural : 1
+        let rowWidth = natural * scale + gaps
+        let left = min(max(centerX - rowWidth / 2, minX), minX + width - rowWidth)
+        var x = left
+        return widths.map { w in
+            let frame = CGRect(x: x, y: bottom, width: w * scale, height: height * scale)
+            x += w * scale + spacing
+            return frame
         }
     }
 

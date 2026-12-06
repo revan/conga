@@ -5,8 +5,10 @@ Swiping four fingers sideways or up fades in a glass row of squares, one per num
 workspace that has windows, each showing previews of its windows with the workspace number over them.
 The focused workspace is outlined; moving the fingers sideways moves the outline along the row,
 and lifting switches to the outlined workspace. A sideways swipe released before the row is
-fully shown, or swiped back, cancels. Swiping while a click is held on a window carries that
-window instead: releasing the click moves it to the outlined workspace.
+fully shown, or swiped back, cancels. Swiping on up once the row is shown raises the outlined
+workspace into a window switcher: larger previews of its windows above the row, one of them
+outlined, picked by moving sideways, and focused on lifting. Swiping while a click is held on
+a window carries that window instead: releasing the click moves it to the outlined workspace.
 
 ## Commands
 
@@ -16,6 +18,7 @@ scripts/test.sh        # unit tests (extra args are passed to `swift test`)
 scripts/bundle.sh      # release build wrapped in build/Conga.app, ad-hoc signed
 open build/Conga.app
 build/Conga.app/Contents/MacOS/Conga --preview-workspaces 1     # hold the workspace overlay fully shown
+build/Conga.app/Contents/MacOS/Conga --preview-workspaces 1 --preview-raise 1   # with the window switcher open
 build/Conga.app/Contents/MacOS/Conga --log-touches > build/touches.log   # record raw touches and clicks (quit the running app first)
 ```
 
@@ -29,18 +32,19 @@ CI (`.github/workflows/test.yml`) runs `scripts/test.sh` on a `macos-26` runner 
 ## Layout
 
 - `Sources/CongaCore` — all logic, no AppKit. Everything here is unit tested.
-  - `GestureRecognizer` — touch frames → `.peek` / `.peekReleased` / `.cancelled`.
-  - `GestureDispatcher` — one recognizer per trackpad; seeks, switches workspaces, carries
-    windows, emits overlay updates.
+  - `GestureRecognizer` — touch frames → `.peek` (with how far it is raised) / `.peekReleased` / `.cancelled`.
+  - `GestureDispatcher` — one recognizer per trackpad; seeks, switches workspaces, opens the
+    window switcher and focuses windows, carries windows, emits overlay updates.
   - `Settings`, `SettingsStore` — values, clamping, `UserDefaults` persistence.
   - `ShellCommandRunner` — `/bin/sh -c`, fire and forget, `output(of:)` to read stdout, or
     `lines(of:)` to follow it line by line.
   - `ScrollFilter` — which scroll and gesture events to drop while the workspace overlay is open.
   - `ClickFilter` — which drags to drop, and when to move the mouse-up, for a carried window's click.
-  - `WorkspaceOverview` — `aerospace` JSON → workspaces and their windows, the overlay's
-    geometry, and `WorkspaceSeeker`, which turns sideways travel into a selected workspace.
+  - `WorkspaceOverview` — `aerospace` JSON → workspaces and their windows (plus untracked
+    ones), the overlay's geometry including the switcher's row, and `RowSeeker`, which turns
+    sideways travel into a selected item; `WorkspaceSeeker` applies it to workspaces.
 - `Sources/Conga` — the AppKit/SwiftUI shell: status item, settings window, the HUD panel
-  (`WorkspaceOverlayWindow`, styled by `HUDStyle`), `WindowPreviews`,
+  (`WorkspaceOverlayWindow`, styled by `HUDStyle`), `WindowPreviews`, `UntrackedWindows`,
   `InputTap`, and `MultitouchMonitor`. Keep it thin; it has no tests.
 - `Sources/CMultitouch` — C declarations for the private framework. No code.
 - `Tests/CongaCoreTests` — tests for `CongaCore`.
@@ -89,7 +93,8 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
 - **Up is a direction, down is not.** A swipe up locks the same way and is reported as `.peek`,
   fading in between the same start and trigger distances, as fractions of trackpad height.
   Fingers moving up are a swipe up whatever `naturalScroll` says. A swipe down cancels the
-  gesture; once a sideways swipe is recognised, vertical movement is ignored.
+  gesture; once a sideways swipe is recognised, vertical movement is ignored until it passes
+  its trigger, after which it only raises the window switcher.
 - **A swipe up has no trigger distance.** Lifting anywhere past the indicator start distance,
   that is, while the overlay is at all visible, switches to the outlined workspace
   (`aerospace workspace <name>`, not configurable). Swiping back down until it has faded out
@@ -123,6 +128,8 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   `subscribe` needs AeroSpace 0.21; when it fails or exits, the app retries with a growing
   delay, and meanwhile opening the overlay empties the cached list, so no outline appears until the
   refresh says which workspace is focused, and then it fades in.
+- **Preview size.** Previews are captured at up to 800 pixels on the longer side, for the
+  window switcher; the squares scale them down.
 - **Previews need Screen Recording permission.** They come from ScreenCaptureKit
   (`CGWindowListCreateImage` is obsolete in the macOS 15 SDK). Without the permission, or for
   any window that fails to capture, the tile shows the window's title instead. The app asks at
@@ -160,6 +167,35 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   `aerospace move-node-to-workspace --window-id <id> --focus-follows-window <name>`, unless
   the outline is on the window's own workspace; releasing it with the fingers down, or a
   sideways swipe cancelled before the trigger, leaves the window where it is.
+- **Window switcher.** While the overlay can seek, vertical travel keeps counting (only frames
+  that move more up or down than sideways, as for a swipe up) and is reported as `raise`, 0 to
+  1 over `Settings.windowSwitcherFraction` of trackpad height. Both directions leave the
+  indicator start distance of slack first, so overshooting the overlay does not start it: a
+  swipe up raises from the trigger plus that distance, a sideways swipe from that distance of
+  upward travel after its trigger. Swiping down lowers it, and below zero a swipe up fades
+  as before while a sideways one stays open. While it rises the outlined workspace is held
+  (`WorkspaceSeeker.resume` every frame), its square lifts 20% of its side, and larger
+  previews of its windows fade in above the row, centred on it and shrunk to fit the screen.
+  They fade in over the distance the row fades in over on a swipe up (trigger minus indicator
+  start, `Settings.switcherOpacity`), usually well before the raise completes. A window with
+  no preview gets a glass card behind its name, as it has inside a square.
+  At 1 the outline moves to the focused window (`Workspace.focusedWindow`, from
+  `aerospace list-windows --focused`) on the focused workspace, or else the first, and
+  sideways movement seeks windows with a `RowSeeker` started at the current offset. It
+  closes again only below `GestureDispatcher.switcherExitRaise` (0.9), so jitter at the top
+  does not flip it, and seeking workspaces carries on from the raised one. Lifting with it
+  open runs `aerospace focus --window-id <id>`, even for the focused window, since an
+  untracked one may be in front of it; lifting before it opens switches workspace as usual.
+  It is off while a window is carried.
+- **Untracked windows.** Some popups and dialogs are not managed by AeroSpace, so its CLI
+  neither lists nor focuses them, and they can end up hidden behind windows it does manage.
+  AeroSpace never parks them, so each refresh takes the on-screen layer-0 windows of other
+  apps (`CGWindowListCopyWindowInfo`, 40 points or more on each side) that it does not
+  list and adds them, last, to the workspace shown on their screen
+  (`aerospace list-workspaces --monitor all --visible` with `list-monitors`'
+  `monitor-appkit-nsscreen-screens-id`). A window on a screen showing a workspace not in the
+  row is left out. They are focused through Accessibility: matched by the private
+  `_AXUIElementGetWindow`, made main, raised, and their app activated.
 - **Previews are tiled, not positioned.** AeroSpace parks the windows of hidden workspaces
   off-screen, so their real positions say nothing; each square lays its windows out in a grid.
 - **PATH.** Apps launched from Finder lack Homebrew on `PATH`. At startup the app asks the

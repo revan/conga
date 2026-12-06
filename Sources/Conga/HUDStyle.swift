@@ -31,8 +31,12 @@ enum HUDStyle {
 
     /// A glass square of side `size` with `content` filling it.
     static func makeBackground(containing content: NSView, size: CGFloat) -> NSView {
-        let frame = NSRect(x: 0, y: 0, width: size, height: size)
-        let radius = cornerRadius * size / Self.size
+        makeBackground(containing: content, size: NSSize(width: size, height: size), cornerRadius: cornerRadius * size / Self.size)
+    }
+
+    /// A glass rectangle of `size` with `content` filling it.
+    static func makeBackground(containing content: NSView, size: NSSize, cornerRadius radius: CGFloat) -> NSView {
+        let frame = NSRect(origin: .zero, size: size)
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView(frame: frame)
             glass.cornerRadius = radius

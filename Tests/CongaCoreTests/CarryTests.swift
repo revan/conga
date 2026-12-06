@@ -50,7 +50,7 @@ private let window = 7
     }
 
     private func selections(_ updates: [IndicatorUpdate]) -> [String?] {
-        updates.compactMap { if case .showWorkspaces(_, let selected, _) = $0 { selected } else { nil } }
+        updates.compactMap { if case .showWorkspaces(_, let selected, _, _, _) = $0 { selected } else { nil } }
     }
 
     /// Swipes right with four more fingers to workspace 3, then lifts them.
@@ -149,7 +149,7 @@ private let window = 7
         recognizer.startsSeeking = true
         #expect(recognizer.handle(frame(4), thresholds: thresholds) == .peek(fraction: 1, offset: 0))
         let moved = recognizer.handle(frame(4, x: 0.53), thresholds: thresholds)
-        guard case .peek(1, let offset) = moved else {
+        guard case .peek(1, let offset, _) = moved else {
             Issue.record("expected a peek, got \(String(describing: moved))")
             return
         }

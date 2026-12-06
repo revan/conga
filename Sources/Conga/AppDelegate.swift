@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let maximumResubscribeDelay: Duration = .seconds(300)
     /// The progress `--preview-workspaces` asked to hold the overlay at.
     private var previewProgress: Double?
+    /// The raise `--preview-raise` asked to hold the overlay at.
+    private var previewRaise = 0.0
     /// Where the left button went down, while it is down.
     private var clickLocation: CGPoint?
     private var model: SettingsModel!
@@ -38,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dispatcher = GestureDispatcher(settings: settings, runner: LoggingRunner(shell: shell))
         dispatcher.onIndicatorUpdate = { [weak self] in self?.apply($0) }
         dispatcher.carryWindow = { [weak self] in self?.windowToCarry() }
+        dispatcher.focusUntrackedWindow = { window in UntrackedWindows.focus(window.id) }
         // Asked for here, once, rather than in the middle of a gesture. Without it the
         // overlay shows window names instead of previews.
         CGRequestScreenCaptureAccess()
@@ -71,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func apply(_ update: IndicatorUpdate) {
         switch update {
-        case .showWorkspaces(let progress, let selected, let carrying):
+        case .showWorkspaces(let progress, let selected, let carrying, let raise, let selectedWindow):
             if !isPeeking {
                 isPeeking = true
                 inputTap.isBlocking = true
@@ -82,7 +85,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 refreshWorkspaces()
             }
-            overlay.show(progress: progress, selected: selected, carrying: carrying)
+            overlay.show(
+                progress: progress,
+                selected: selected,
+                carrying: carrying,
+                raise: raise,
+                switcherOpacity: dispatcher.settings.switcherOpacity(raise: raise),
+                selectedWindow: selectedWindow
+            )
         case .hide:
             isPeeking = false
             inputTap.isBlocking = false
@@ -161,7 +171,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return CGPoint(x: -100_000, y: -100_000)
     }
 
-    /// Asks AeroSpace what is where and shows that with the previews already in hand, then
+    /// Asks AeroSpace what is where, adds the windows it does not manage to the workspaces
+    /// shown on their screens, and shows that with the previews already in hand, then
     /// captures new previews. The overlay keeps the last result, so the next gesture has
     /// something to show at once.
     private func refreshWorkspaces() {
@@ -171,12 +182,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             async let windows = shell.output(of: WorkspaceOverview.listWindowsCommand)
             async let focused = shell.output(of: WorkspaceOverview.focusedWorkspaceCommand)
             async let monitorsJSON = shell.output(of: WorkspaceOverview.monitorsCommand)
+            async let focusedWindow = shell.output(of: WorkspaceOverview.focusedWindowCommand)
+            async let visibleOutput = shell.output(of: WorkspaceOverview.visibleWorkspacesCommand)
+            async let screensJSON = shell.output(of: WorkspaceOverview.screensCommand)
             guard let windowsJSON = await windows else { return }
             let monitors = WorkspaceOverview.monitors(inJSON: await monitorsJSON ?? Data())
             var workspaces = WorkspaceOverview.parse(
                 windowsJSON: windowsJSON,
                 focusedWorkspace: String(decoding: await focused ?? Data(), as: UTF8.self),
                 monitors: monitors
+            )
+            workspaces = WorkspaceOverview.markFocusedWindow(
+                WorkspaceOverview.focusedWindow(in: String(decoding: await focusedWindow ?? Data(), as: UTF8.self)),
+                in: workspaces
+            )
+            let visible = WorkspaceOverview.visibleWorkspaces(
+                String(decoding: await visibleOutput ?? Data(), as: UTF8.self),
+                monitors: monitors,
+                screens: WorkspaceOverview.screens(inJSON: await screensJSON ?? Data())
+            )
+            // Read after AeroSpace has answered, so a window it lists is not taken for one it does not.
+            let tracked = Set(workspaces.flatMap(\.windows).map(\.id))
+            workspaces = WorkspaceOverview.adding(
+                untracked: UntrackedWindows.onScreen(excluding: tracked), to: workspaces, visible: visible
             )
             guard generation == refreshGeneration else { return }
             self.monitors = monitors
@@ -188,11 +216,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             overlay.update(workspaces: workspaces, previews: previews)
             if let previewProgress {
                 // No gesture is under way to select anything, so outline what one would start with.
-                overlay.show(progress: previewProgress, selected: workspaces.first(where: \.isFocused)?.name)
+                let focused = workspaces.first(where: \.isFocused)
+                overlay.show(
+                    progress: previewProgress,
+                    selected: focused?.name,
+                    raise: previewRaise,
+                    switcherOpacity: dispatcher.settings.switcherOpacity(raise: previewRaise),
+                    selectedWindow: previewRaise >= 1 ? focused.flatMap { w in w.startingWindow.map { w.windows[$0].id } } : nil
+                )
             }
 
             let ids = workspaces.flatMap(\.windows).map(\.id)
-            let captured = await WindowPreviews.capture(windowIDs: ids, maxPixelSize: 400)
+            // Large enough for the window switcher, which shows them bigger than the squares do.
+            let captured = await WindowPreviews.capture(windowIDs: ids, maxPixelSize: 800)
             guard generation == refreshGeneration else { return }
             previews = captured
             overlay.update(workspaces: workspaces, previews: captured)
@@ -251,7 +287,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// `--preview-workspaces 1` holds the workspace overlay at that progress, for checking its
-    /// appearance without a hand on the trackpad.
+    /// appearance without a hand on the trackpad. `--preview-raise 1` adds the window
+    /// switcher, raised that far, on the focused workspace.
     private func previewWorkspacesIfRequested() {
         let arguments = CommandLine.arguments
         guard let flag = arguments.firstIndex(of: "--preview-workspaces"),
@@ -259,6 +296,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               let progress = Double(arguments[flag + 1])
         else { return }
         previewProgress = progress
+        if let flag = arguments.firstIndex(of: "--preview-raise"), arguments.indices.contains(flag + 1) {
+            previewRaise = Double(arguments[flag + 1]) ?? 0
+        }
         apply(.showWorkspaces(progress: progress, selected: nil))
     }
 

@@ -6,6 +6,7 @@ public struct Settings: Equatable, Sendable {
     /// The indicator must start at least this far below the trigger.
     public static let minimumSpan = 0.01
     public static let accelerationRange = 0.0...5.0
+    public static let windowSwitcherRange = 0.05...0.40
     /// A sideways swipe shows the overlay fully in this fraction of `triggerFraction`, so that
     /// seeking along it does not take most of the trackpad's width.
     public static let sidewaysTriggerScale = 0.5
@@ -23,6 +24,9 @@ public struct Settings: Equatable, Sendable {
     /// How much faster sideways movement moves the workspace overlay's selection further.
     /// 0 is one workspace per `WorkspaceSeeker.step` at any speed.
     public var workspaceAcceleration = 1.5
+    /// Fraction of trackpad height that swiping on up, once the workspace overlay is fully
+    /// shown, takes to raise it into the window switcher.
+    public var windowSwitcherFraction = 0.15
 
     public init() {}
 
@@ -30,8 +34,18 @@ public struct Settings: Equatable, Sendable {
         GestureThresholds(
             lowerBound: indicatorStartFraction,
             trigger: triggerFraction,
-            sidewaysTrigger: max(triggerFraction * Self.sidewaysTriggerScale, indicatorStartFraction)
+            sidewaysTrigger: max(triggerFraction * Self.sidewaysTriggerScale, indicatorStartFraction),
+            raise: windowSwitcherFraction
         )
+    }
+
+    /// How shown the window switcher's previews are at `raise`. They fade in over the
+    /// distance the overlay takes to fade in on a swipe up, which is usually shorter than the
+    /// raise, and never longer, so they are fully shown well before the switcher opens.
+    public func switcherOpacity(raise: Double) -> Double {
+        let fade = min(triggerFraction - indicatorStartFraction, windowSwitcherFraction)
+        guard fade > 0 else { return raise > 0 ? 1 : 0 }
+        return min(max(raise * windowSwitcherFraction / fade, 0), 1)
     }
 
     /// A copy with the thresholds forced into range and the indicator start below the trigger.
@@ -46,6 +60,10 @@ public struct Settings: Equatable, Sendable {
             max(workspaceAcceleration, Self.accelerationRange.lowerBound),
             Self.accelerationRange.upperBound
         )
+        copy.windowSwitcherFraction = min(
+            max(windowSwitcherFraction, Self.windowSwitcherRange.lowerBound),
+            Self.windowSwitcherRange.upperBound
+        )
         return copy
     }
 }
@@ -57,6 +75,7 @@ public final class SettingsStore {
         static let triggerFraction = "triggerFraction"
         static let indicatorStartFraction = "indicatorStartFraction"
         static let workspaceAcceleration = "workspaceAcceleration"
+        static let windowSwitcherFraction = "windowSwitcherFraction"
     }
 
     private let defaults: UserDefaults
@@ -76,6 +95,9 @@ public final class SettingsStore {
         if let value = defaults.object(forKey: Key.workspaceAcceleration) as? Double {
             settings.workspaceAcceleration = value
         }
+        if let value = defaults.object(forKey: Key.windowSwitcherFraction) as? Double {
+            settings.windowSwitcherFraction = value
+        }
         return settings.normalized()
     }
 
@@ -86,5 +108,6 @@ public final class SettingsStore {
         defaults.set(settings.triggerFraction, forKey: Key.triggerFraction)
         defaults.set(settings.indicatorStartFraction, forKey: Key.indicatorStartFraction)
         defaults.set(settings.workspaceAcceleration, forKey: Key.workspaceAcceleration)
+        defaults.set(settings.windowSwitcherFraction, forKey: Key.windowSwitcherFraction)
     }
 }

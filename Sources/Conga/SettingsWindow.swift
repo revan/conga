@@ -52,10 +52,15 @@ private struct SettingsView: View {
                     value: percent(\.indicatorStartFraction),
                     range: Settings.minimumIndicatorStart * 100...(model.settings.triggerFraction - Settings.minimumSpan) * 100
                 )
+                thresholdSlider(
+                    "Open window switcher",
+                    value: percent(\.windowSwitcherFraction),
+                    range: Settings.windowSwitcherRange.lowerBound * 100...Settings.windowSwitcherRange.upperBound * 100
+                )
             } header: {
                 Text("Four-finger swipe distance")
             } footer: {
-                Text("A sideways swipe shows the overlay in \(Int((Settings.sidewaysTriggerScale * 100).rounded()))% of this distance.")
+                Text("A sideways swipe shows the overlay in \(Int((Settings.sidewaysTriggerScale * 100).rounded()))% of this distance. Swiping on up, after the overlay is shown, opens the window switcher.")
                     .foregroundStyle(.secondary)
             }
 

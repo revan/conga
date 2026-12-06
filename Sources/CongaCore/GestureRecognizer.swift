@@ -2,7 +2,8 @@ public enum GestureEvent: Equatable, Sendable {
     /// Four fingers are down and the workspace overlay is showing. `fraction` is 0 at the lower
     /// bound and 1 at the trigger distance (`sidewaysTrigger`, for a sideways swipe). `offset` is how far the fingers have moved sideways
     /// since the overlay could seek, as a fraction of trackpad width, positive to the right.
-    case peek(fraction: Double, offset: Double)
+    /// `raise` is how far the swipe has gone on up towards the window switcher, from 0 to 1.
+    case peek(fraction: Double, offset: Double, raise: Double = 0)
     /// Fingers were released while the overlay could seek.
     case peekReleased
     /// The gesture ended without choosing a workspace.
@@ -17,11 +18,17 @@ public struct GestureThresholds: Equatable, Sendable {
     public var trigger: Double
     /// Travel at which the overlay is fully shown by a sideways swipe, and seeking starts.
     public var sidewaysTrigger: Double
+    /// Further vertical travel, once the overlay is fully shown, that raises it into the
+    /// window switcher; nil for none. Both directions leave `lowerBound` of slack first, so
+    /// overshooting the overlay does not start raising it: a swipe up counts from `trigger`
+    /// plus `lowerBound`, a sideways swipe from `lowerBound` of upward travel after its trigger.
+    public var raise: Double?
 
-    public init(lowerBound: Double, trigger: Double, sidewaysTrigger: Double? = nil) {
+    public init(lowerBound: Double, trigger: Double, sidewaysTrigger: Double? = nil, raise: Double? = nil) {
         self.lowerBound = lowerBound
         self.trigger = trigger
         self.sidewaysTrigger = sidewaysTrigger ?? trigger
+        self.raise = raise
     }
 }
 
@@ -42,6 +49,11 @@ public struct GestureThresholds: Equatable, Sendable {
 /// anywhere past the lower bound, where the overlay starts to show, is `.peekReleased`, and
 /// swiping back down until it has faded out cancels. Frames that move more sideways than
 /// vertically do not change how far up it is, so seeking at an angle does not fade it.
+///
+/// Swiping on up while the overlay can seek raises it towards the window switcher, reported
+/// as `raise`: a swipe up past its trigger, a sideways swipe past its trigger and then up past
+/// the lower bound. Only frames that move more vertically than sideways count, and swiping
+/// down lowers it again.
 ///
 /// Touches the framework labels as a palm are dropped before anything else, so a palm resting
 /// on the trackpad neither counts as a finger nor stops four fingers starting a gesture.
@@ -65,14 +77,15 @@ public struct GestureRecognizer: Sendable {
         case sideways(sign: Double)
         /// The overlay seeks. `originX` is where sideways travel is measured from; `lastX` and
         /// `lastY` are where the fingers were in the previous frame. `isUp` says the gesture
-        /// is a swipe up, which fades with vertical travel; a sideways one stays fully shown.
+        /// is a swipe up, which fades with vertical travel; a sideways one stays fully shown,
+        /// and its `travel` is the vertical travel since it started seeking.
         case seeking(originX: Double, lastX: Double, lastY: Double, isUp: Bool)
     }
 
     private enum State {
         case idle
         /// `fingers` are the identifiers of the touches being followed. `travel` is the
-        /// distance moved in the locked direction from the start, or for a swipe up, the
+        /// distance moved in the locked direction from the start, or while seeking, the
         /// vertical distance counted so far.
         case tracking(fingers: Set<Int>, startX: Double, startY: Double, lock: Lock?, travel: Double)
         /// The gesture is over; wait for every finger to lift before starting another.
@@ -126,7 +139,7 @@ public struct GestureRecognizer: Sendable {
                     fingers: Set(touches.map(\.id)), startX: startX, startY: startY,
                     lock: .seeking(originX: originX + x - lastX, lastX: x, lastY: y, isUp: isUp), travel: lastTravel
                 )
-                return .peek(fraction: seekingFraction(of: lastTravel, isUp: isUp, thresholds: thresholds), offset: lastX - originX)
+                return seekingPeek(travel: lastTravel, isUp: isUp, offset: lastX - originX, thresholds: thresholds)
             }
             if touches.count < fingers.count {
                 state = count == 0 ? .idle : .ended
@@ -154,21 +167,21 @@ public struct GestureRecognizer: Sendable {
                     fingers: fingers, startX: startX, startY: startY,
                     lock: .seeking(originX: x, lastX: x, lastY: y, isUp: true), travel: dy
                 )
-                return .peek(fraction: fraction(of: dy, thresholds: thresholds), offset: 0)
+                return seekingPeek(travel: dy, isUp: true, offset: 0, thresholds: thresholds)
             }
 
             if case .seeking(let originX, let lastX, let lastY, let isUp) = lock {
                 // Seeking sideways is rarely level, so a frame that moves more sideways than
                 // up or down leaves the vertical travel alone. Below zero is back below the
-                // start, and restarts from here. A sideways swipe ignores vertical movement.
+                // start, and restarts from here.
                 let stepX = x - lastX
                 let stepY = y - lastY
-                let travel = isUp && abs(stepY) > abs(stepX) ? max(lastTravel + stepY, 0) : lastTravel
+                let travel = abs(stepY) > abs(stepX) ? max(lastTravel + stepY, 0) : lastTravel
                 state = .tracking(
                     fingers: fingers, startX: startX, startY: startY,
                     lock: .seeking(originX: originX, lastX: x, lastY: y, isUp: isUp), travel: travel
                 )
-                return .peek(fraction: seekingFraction(of: travel, isUp: isUp, thresholds: thresholds), offset: x - originX)
+                return seekingPeek(travel: travel, isUp: isUp, offset: x - originX, thresholds: thresholds)
             }
 
             let lockedSign: Double? = if case .sideways(let sign) = lock { sign } else { nil }
@@ -181,11 +194,12 @@ public struct GestureRecognizer: Sendable {
             }
             if travel >= thresholds.sidewaysTrigger {
                 // Fully shown. From here on sideways movement seeks, measured from the trigger
-                // distance so that a frame jumping past it does not lose the excess.
+                // distance so that a frame jumping past it does not lose the excess, and
+                // vertical travel counts afresh, towards the window switcher.
                 let originX = startX + sign * thresholds.sidewaysTrigger
                 state = .tracking(
                     fingers: fingers, startX: startX, startY: startY,
-                    lock: .seeking(originX: originX, lastX: x, lastY: y, isUp: false), travel: travel
+                    lock: .seeking(originX: originX, lastX: x, lastY: y, isUp: false), travel: 0
                 )
                 return .peek(fraction: 1, offset: x - originX)
             }
@@ -213,6 +227,22 @@ public struct GestureRecognizer: Sendable {
     /// swipe only seeks once past its trigger and stays fully shown.
     private func seekingFraction(of travel: Double, isUp: Bool, thresholds: GestureThresholds) -> Double {
         isUp ? fraction(of: travel, thresholds: thresholds) : 1
+    }
+
+    /// How far a seeking gesture's vertical travel has raised the overlay towards the window
+    /// switcher.
+    private func raise(of travel: Double, isUp: Bool, thresholds: GestureThresholds) -> Double {
+        guard let span = thresholds.raise else { return 0 }
+        let start = isUp ? thresholds.trigger + thresholds.lowerBound : thresholds.lowerBound
+        return fraction(of: travel, lowerBound: start, trigger: start + span)
+    }
+
+    private func seekingPeek(travel: Double, isUp: Bool, offset: Double, thresholds: GestureThresholds) -> GestureEvent {
+        .peek(
+            fraction: seekingFraction(of: travel, isUp: isUp, thresholds: thresholds),
+            offset: offset,
+            raise: raise(of: travel, isUp: isUp, thresholds: thresholds)
+        )
     }
 
     private func fraction(of travel: Double, lowerBound: Double, trigger: Double) -> Double {

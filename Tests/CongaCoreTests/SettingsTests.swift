@@ -20,6 +20,7 @@ import Testing
             #expect(settings.triggerFraction == 0.20)
             #expect(settings.indicatorStartFraction == 0.05)
             #expect(settings.workspaceAcceleration == 1.5)
+            #expect(settings.windowSwitcherFraction == 0.15)
         }
     }
 
@@ -31,6 +32,7 @@ import Testing
             settings.triggerFraction = 0.4
             settings.indicatorStartFraction = 0.1
             settings.workspaceAcceleration = 3.5
+            settings.windowSwitcherFraction = 0.25
             store.save(settings)
             #expect(store.load() == settings)
         }
@@ -40,7 +42,28 @@ import Testing
         var settings = Settings()
         settings.triggerFraction = 0.3
         settings.indicatorStartFraction = 0.1
-        #expect(settings.thresholds == GestureThresholds(lowerBound: 0.1, trigger: 0.3, sidewaysTrigger: 0.15))
+        #expect(settings.thresholds == GestureThresholds(lowerBound: 0.1, trigger: 0.3, sidewaysTrigger: 0.15, raise: 0.15))
+    }
+
+    @Test func switcherPreviewsFadeInOverTheOverlaysFadeDistance() {
+        var settings = Settings()
+        settings.indicatorStartFraction = 0.02
+        settings.triggerFraction = 0.10
+        settings.windowSwitcherFraction = 0.16
+        // 0.08 of fade in a 0.16 raise: fully shown halfway up.
+        #expect(settings.switcherOpacity(raise: 0) == 0)
+        #expect(settings.switcherOpacity(raise: 0.25) == 0.5)
+        #expect(settings.switcherOpacity(raise: 0.5) == 1)
+        #expect(settings.switcherOpacity(raise: 1) == 1)
+    }
+
+    @Test func switcherPreviewsFadeInNoSlowerThanTheRaise() {
+        var settings = Settings()
+        settings.indicatorStartFraction = 0.05
+        settings.triggerFraction = 0.60
+        settings.windowSwitcherFraction = 0.10
+        #expect(settings.switcherOpacity(raise: 0.5) == 0.5)
+        #expect(settings.switcherOpacity(raise: 1) == 1)
     }
 
     @Test func sidewaysTriggerIsNeverBelowTheIndicatorStart() {
@@ -64,7 +87,9 @@ import Testing
         settings.triggerFraction = 5
         settings.indicatorStartFraction = -1
         settings.workspaceAcceleration = 99
+        settings.windowSwitcherFraction = 2
         let normalized = settings.normalized()
+        #expect(normalized.windowSwitcherFraction == Settings.windowSwitcherRange.upperBound)
         #expect(normalized.triggerFraction == Settings.triggerRange.upperBound)
         #expect(normalized.indicatorStartFraction == Settings.minimumIndicatorStart)
         #expect(normalized.workspaceAcceleration == Settings.accelerationRange.upperBound)

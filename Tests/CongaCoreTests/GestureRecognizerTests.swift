@@ -30,11 +30,22 @@ private func events(_ frames: [TouchFrame], thresholds: GestureThresholds = thre
 }
 
 private func peek(_ event: GestureEvent?) -> Double? {
-    if case .peek(let fraction, _) = event { fraction } else { nil }
+    if case .peek(let fraction, _, _) = event { fraction } else { nil }
 }
 
 private func offset(_ event: GestureEvent?) -> Double? {
-    if case .peek(_, let offset) = event { offset } else { nil }
+    if case .peek(_, let offset, _) = event { offset } else { nil }
+}
+
+private func raise(_ event: GestureEvent?) -> Double? {
+    if case .peek(_, _, let raise) = event { raise } else { nil }
+}
+
+/// Thresholds with a window switcher 0.15 above the overlay.
+private let raising = GestureThresholds(lowerBound: 0.05, trigger: 0.20, sidewaysTrigger: 0.10, raise: 0.15)
+
+private func close(_ value: Double?, _ expected: Double) -> Bool {
+    value.map { abs($0 - expected) < 1e-9 } ?? false
 }
 
 /// True if `event` is a peek at `fraction` and, within rounding, `offset`.
@@ -207,7 +218,7 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
 
     @Test func sidewaysMovementDuringPeekIsReportedFromWhereItLocked() throws {
         let result = events([frame(4), frame(4, x: 0.52, y: 0.8), frame(4, x: 0.72, y: 0.8), frame(4, x: 0.32, y: 0.9)])
-        let offsets = result.compactMap { if case .peek(_, let offset) = $0 { offset } else { nil } }
+        let offsets = result.compactMap { if case .peek(_, let offset, _) = $0 { offset } else { nil } }
         try #require(offsets.count == 3)
         #expect(offsets[0] == 0)
         #expect(abs(offsets[1] - 0.2) < 1e-9)
@@ -217,7 +228,7 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
     @Test func sidewaysOffsetSurvivesSwipingBackDown() throws {
         let result = events([frame(4), frame(4, y: 0.8), frame(4, x: 0.7, y: 0.3)])
         #expect(peek(result.last) == 0)
-        guard case .peek(_, let offset) = result.last else { return }
+        guard case .peek(_, let offset, _) = result.last else { return }
         #expect(abs(offset - 0.2) < 1e-9)
     }
 
@@ -310,7 +321,7 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
         #expect(result.count == 4)
         #expect(result.first == .peek(fraction: 1, offset: 0))
         #expect(result.dropFirst().first == .peek(fraction: 1, offset: 0))
-        guard result.count == 4, case .peek(1, let moved) = result[2] else { Issue.record("\(result)"); return }
+        guard result.count == 4, case .peek(1, let moved, _) = result[2] else { Issue.record("\(result)"); return }
         #expect(abs(moved + 0.1) < 1e-9)
         #expect(result.last == .peekReleased)
     }
@@ -319,7 +330,7 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
         let fingers = frame(4, y: 0.8)
         let oneLifted = TouchFrame(touches: Array(fingers.touches.dropFirst()))
         let result = events([frame(4), fingers, withPalm(fingers), withPalm(oneLifted), fingers, frame(0)])
-        let still = result.dropLast().allSatisfy { if case .peek(1, let offset) = $0 { abs(offset) < 1e-9 } else { false } }
+        let still = result.dropLast().allSatisfy { if case .peek(1, let offset, _) = $0 { abs(offset) < 1e-9 } else { false } }
         #expect(result.count == 5 && still)
         #expect(result.last == .peekReleased)
     }
@@ -374,5 +385,65 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
         #expect(events([frame(4), frame(4, x: 0.8), frame(0)], thresholds: custom).last == .cancelled)
         #expect(events([frame(4), frame(4, x: 0.58)], thresholds: custom).isEmpty)
         #expect(events([frame(4, x: 0.2), frame(4, x: 0.75), frame(0)], thresholds: custom).last == .peekReleased)
+    }
+
+    @Test func swipingUpPastTheTriggerRaisesTowardsTheWindowSwitcher() throws {
+        let result = events([frame(4), frame(4, y: 0.6), frame(4, y: 0.8), frame(4, y: 0.95), frame(4, y: 0.99)], thresholds: raising)
+        try #require(result.count == 4)
+        #expect(close(peek(result[0]), 1.0 / 3) && raise(result[0]) == 0)
+        #expect(peek(result[1]) == 1 && close(raise(result[1]), 1.0 / 3))
+        #expect(peek(result[2]) == 1 && raise(result[2]) == 1)
+        #expect(raise(result[3]) == 1)
+    }
+
+    @Test func swipingDownLowersTheRaiseThenFadesTheOverlay() throws {
+        let result = events(
+            [frame(4), frame(4, y: 0.6), frame(4, y: 0.95), frame(4, y: 0.8), frame(4, y: 0.6), frame(4, y: 0.5), frame(0)],
+            thresholds: raising
+        )
+        try #require(result.count == 6)
+        #expect(raise(result[1]) == 1)
+        #expect(peek(result[2]) == 1 && close(raise(result[2]), 1.0 / 3))
+        #expect(close(peek(result[3]), 1.0 / 3) && raise(result[3]) == 0)
+        #expect(peek(result[4]) == 0)
+        #expect(result.last == .cancelled)
+    }
+
+    @Test func swipingUpAfterTheSidewaysTriggerRaises() throws {
+        let result = events(
+            [frame(4), frame(4, x: 0.6), frame(4, x: 0.75), frame(4, x: 0.75, y: 0.54), frame(4, x: 0.75, y: 0.62), frame(4, x: 0.75, y: 0.75)],
+            thresholds: raising
+        )
+        try #require(result.count == 5)
+        #expect(raise(result[1]) == 0)
+        #expect(raise(result[2]) == 0)
+        #expect(close(raise(result[3]), 0.07 / 0.15))
+        #expect(raise(result[4]) == 1)
+        #expect(result.allSatisfy { $0 == result[0] || peek($0) == 1 })
+    }
+
+    @Test func mostlySidewaysFramesDoNotRaise() {
+        let result = events([frame(4), frame(4, x: 0.6), frame(4, x: 0.75), frame(4, x: 0.9, y: 0.6)], thresholds: raising)
+        #expect(raise(result.last) == 0)
+    }
+
+    @Test func swipingDownAfterASidewaysSwipeStaysOpen() {
+        let result = events(
+            [frame(4), frame(4, x: 0.6), frame(4, x: 0.75), frame(4, x: 0.75, y: 0.8), frame(4, x: 0.75, y: 0.2), frame(0)],
+            thresholds: raising
+        )
+        #expect(raise(result[2]) == 1)
+        #expect(peek(result[3]) == 1 && raise(result[3]) == 0)
+        #expect(result.last == .peekReleased)
+    }
+
+    @Test func overshootingTheSwipeUpTriggerDoesNotRaise() {
+        let result = events([frame(4), frame(4, y: 0.6), frame(4, y: 0.74)], thresholds: raising)
+        #expect(peek(result.last) == 1 && raise(result.last) == 0)
+    }
+
+    @Test func noRaiseWithoutAWindowSwitcher() {
+        let result = events([frame(4), frame(4, y: 0.6), frame(4, y: 0.99)])
+        #expect(result.allSatisfy { raise($0) == 0 })
     }
 }
