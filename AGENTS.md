@@ -15,7 +15,7 @@ a window carries that window instead: releasing the click moves it to the outlin
 ```sh
 swift build            # debug build
 scripts/test.sh        # unit tests (extra args are passed to `swift test`)
-scripts/bundle.sh      # release build wrapped in build/Conga.app, ad-hoc signed
+scripts/bundle.sh      # release build wrapped in build/Conga.app, signed (see Signing below)
 open build/Conga.app
 build/Conga.app/Contents/MacOS/Conga --preview-workspaces 1     # hold the workspace overlay fully shown
 build/Conga.app/Contents/MacOS/Conga --preview-workspaces 1 --preview-raise 1   # with the window switcher open
@@ -134,9 +134,8 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
 - **Previews need Screen Recording permission.** They come from ScreenCaptureKit
   (`CGWindowListCreateImage` is obsolete in the macOS 15 SDK). Without the permission, or for
   any window that fails to capture, the tile shows the window's title instead. The app asks at
-  launch, and macOS asks again now and then about bypassing its window picker. The bundle is
-  ad-hoc signed, so every `scripts/bundle.sh` build is a new app to the permission system and
-  has to be granted again.
+  launch, and macOS asks again now and then about bypassing its window picker. Whether a
+  grant survives a rebuild depends on the signature (see **Signing**).
 - **The overlay swallows scrolling.** MultitouchSupport only observes, so the fingers that
   seek along the overlay also scroll the window under the pointer. While the overlay is up,
   `InputTap` drops scroll and trackpad gesture events with a `CGEventTap`, and after it
@@ -153,8 +152,16 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   Accessibility permission, asked for at launch; without it scrolling passes through (the
   log says so), the taps are created as soon as it is granted (checked every 2 s, and on the
   system's `com.apple.accessibility.api` notification) or the overlay opens, so granting needs no restart, and
-  like Screen Recording it has to be granted again after each `scripts/bundle.sh`. Scrolling
+  like Screen Recording it survives a rebuild only with a stable signature. Scrolling
   before the overlay starts to show (under the indicator start distance) still gets through.
+- **Signing.** macOS keys Accessibility and Screen Recording grants on the app's designated
+  requirement. An ad-hoc signature's is the binary's hash, so every build is a new app and has
+  to be granted again. `scripts/bundle.sh` signs with the keychain certificate named
+  `Conga Development` (or `$CONGA_SIGN_IDENTITY`) when there is one, and ad-hoc otherwise. A
+  self-signed one is enough: Keychain Access → Certificate Assistant → Create a Certificate,
+  Self-Signed Root, type Code Signing. `security find-identity -v` hides it because it is not
+  trusted, but `codesign` uses it. After switching, clear the old grants once with
+  `tccutil reset Accessibility io.revan.conga` and `tccutil reset ScreenCapture io.revan.conga`.
 - **Revoking Accessibility while running.** The window server keeps sending events to an
   existing filtering tap, whose callback still runs quickly, but stops accepting the events
   it hands back, so every event the tap covers is lost and input behind it stalls until the
