@@ -209,6 +209,30 @@ private let window = 7
         #expect(!result10)
     }
 
+    /// The listen-only tap ends an ordinary click, but leaves a neutralised one to the
+    /// filtering tap, in whichever order the two see the mouse-up.
+    @Test func eachClickEndsOnce() {
+        var filter = ClickFilter()
+        filter.mouseDown(at: .zero)
+        let r1 = filter.observeMouseUp()
+        #expect(r1)
+        #expect(!filter.isDown)
+        let r2 = filter.observeMouseUp()
+        #expect(!r2)
+
+        filter.mouseDown(at: .zero)
+        let r3 = filter.neutralise()
+        #expect(r3)
+        let r4 = filter.observeMouseUp()
+        #expect(!r4)
+        #expect(filter.isNeutralising)
+        let r5 = filter.mouseUp()
+        #expect(r5)
+        #expect(!filter.isNeutralising)
+        let r6 = filter.observeMouseUp()
+        #expect(!r6)
+    }
+
     @Test func nothingToNeutraliseWithTheButtonUp() {
         var filter = ClickFilter()
         let result11 = filter.neutralise()

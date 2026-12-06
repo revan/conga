@@ -140,7 +140,10 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
 - **The overlay swallows scrolling.** MultitouchSupport only observes, so the fingers that
   seek along the overlay also scroll the window under the pointer. While the overlay is up,
   `InputTap` drops scroll and trackpad gesture events with a `CGEventTap`, and after it
-  closes keeps dropping that scroll's remaining phases and momentum until a new scroll starts.
+  closes keeps dropping that scroll's remaining phases and momentum until a new scroll starts,
+  the momentum ends, or `ScrollFilter.maximumDrain` (3 s) has passed since the first event
+  after closing. The time limit matters: trackpads send gesture events with every touch, so a
+  drain waiting only for a new scroll once kept the tap enabled indefinitely.
   The tap is enabled only while there is something to drop, and runs on its own thread: while
   it is enabled the window server holds every scroll event until it answers, and waiting on
   the main thread, busy drawing the overlay, froze the overlay and the gestures. Switching a
@@ -148,11 +151,22 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   its state changes and re-enables a disabled tap only if it is wanted, because answering that
   event by switching the tap off again once looped forever at ~40% CPU. A tap that drops events needs
   Accessibility permission, asked for at launch; without it scrolling passes through (the
-  log says so), the taps are created as soon as it is granted (checked every 2 s) or the overlay opens, so granting needs no restart, and
+  log says so), the taps are created as soon as it is granted (checked every 2 s, and on the
+  system's `com.apple.accessibility.api` notification) or the overlay opens, so granting needs no restart, and
   like Screen Recording it has to be granted again after each `scripts/bundle.sh`. Scrolling
   before the overlay starts to show (under the indicator start distance) still gets through.
-- **Carrying a window.** `InputTap` has a second tap, for the left button, enabled whenever
-  Conga is. While a click is held, `GestureDispatcher.clickBegan` takes the touches down at
+- **Revoking Accessibility while running.** The window server keeps sending events to an
+  existing filtering tap, whose callback still runs quickly, but stops accepting the events
+  it hands back, so every event the tap covers is lost and input behind it stalls until the
+  tap is switched off or the app quits (measured: no "tap disabled" event arrives). Killing
+  the app always frees input, since its taps die with it. So filtering taps are enabled as
+  little as possible, and `InputTap` removes every tap as soon as the permission is found
+  missing: on the notification above, on each mouse-down, every 0.25 s while a filtering tap
+  sees events, when a tap is disabled, and before neutralising a click. It then waits for the
+  permission again. Taps are also removed when the app quits.
+- **Carrying a window.** `InputTap` watches the left button with a listen-only tap, enabled
+  whenever Conga is, which the window server never waits for; a third tap, which can drop and
+  move events, is enabled only while a click is neutralised. While a click is held, `GestureDispatcher.clickBegan` takes the touches down at
   that moment as the clicking finger and leaves them out of every frame until they lift, so
   four more fingers make an ordinary swipe. When those four come down the app picks the
   frontmost layer-0 window under the click (`CGWindowListCopyWindowInfo`; nothing if a menu or

@@ -35,6 +35,17 @@ public struct ClickFilter: Sendable {
         return false
     }
 
+    /// Whether the button is down, as far as the filter has seen.
+    public var isDown: Bool { start != nil }
+
+    /// A mouse-up seen by the listen-only tap. Returns true if it ends a click that is not
+    /// neutralised; a neutralised click is left to the filtering tap, which moves its mouse-up.
+    public mutating func observeMouseUp() -> Bool {
+        guard start != nil, !isNeutralising else { return false }
+        start = nil
+        return true
+    }
+
     /// Returns true if the mouse-up should be moved away from the clicked window.
     public mutating func mouseUp() -> Bool {
         defer {
