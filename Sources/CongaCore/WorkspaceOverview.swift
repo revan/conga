@@ -177,11 +177,17 @@ public enum WorkspaceOverview {
     }
 
     /// The numbered workspaces that have windows, the focused one if it is numbered, and the
-    /// lowest-numbered empty one on each monitor in `monitors`, grouped by monitor in the
-    /// order of their IDs, and in numeric order within a monitor. Workspaces on no monitor in
-    /// `monitors` come last. Workspaces with other names are left out, and so are other empty
-    /// ones. Output that is not the expected JSON, or that lists no windows, gives an empty list.
-    public static func parse(windowsJSON: Data, focusedWorkspace: String, monitors: [String: Int] = [:]) -> [Workspace] {
+    /// empty numbered ones in `monitors`, grouped by monitor in the order of their IDs, and in
+    /// numeric order within a monitor. Workspaces on no monitor in `monitors` come last.
+    /// Workspaces with other names are left out. With `hidingDuplicateEmpty`, only the
+    /// lowest-numbered empty workspace on each monitor is kept (besides the focused one).
+    /// Output that is not the expected JSON, or that lists no windows, gives an empty list.
+    public static func parse(
+        windowsJSON: Data,
+        focusedWorkspace: String,
+        monitors: [String: Int] = [:],
+        hidingDuplicateEmpty: Bool = false
+    ) -> [Workspace] {
         guard let entries = try? JSONDecoder().decode([Entry].self, from: windowsJSON),
               !entries.isEmpty
         else { return [] }
@@ -195,18 +201,28 @@ public enum WorkspaceOverview {
         return row(
             windows: windows,
             focused: focusedWorkspace.trimmingCharacters(in: .whitespacesAndNewlines),
-            monitors: monitors
+            monitors: monitors,
+            hidingDuplicateEmpty: hidingDuplicateEmpty
         )
     }
 
     /// The overlay's row for numbered workspaces with `windows`, by name, as `parse` describes.
-    private static func row(windows: [String: [WorkspaceWindow]], focused: String, monitors: [String: Int]) -> [Workspace] {
+    private static func row(
+        windows: [String: [WorkspaceWindow]],
+        focused: String,
+        monitors: [String: Int],
+        hidingDuplicateEmpty: Bool
+    ) -> [Workspace] {
         var names = Set(windows.keys)
         if Int(focused) != nil { names.insert(focused) }
         // `list-windows` never mentions empty workspaces, but `monitors` lists them all.
         let empty = monitors.keys.filter { Int($0) != nil && windows[$0] == nil }
-        for onMonitor in Dictionary(grouping: empty, by: { monitors[$0] }).values {
-            if let first = onMonitor.min(by: { Int($0)! < Int($1)! }) { names.insert(first) }
+        if hidingDuplicateEmpty {
+            for onMonitor in Dictionary(grouping: empty, by: { monitors[$0] }).values {
+                if let first = onMonitor.min(by: { Int($0)! < Int($1)! }) { names.insert(first) }
+            }
+        } else {
+            names.formUnion(empty)
         }
         return names
             .map { Workspace(name: $0, isFocused: $0 == focused, windows: windows[$0] ?? [], monitor: monitors[$0]) }
@@ -230,16 +246,24 @@ extension WorkspaceOverview {
     }
 
     /// `workspaces` as `parse` would have given them had `focused` been the focused workspace:
-    /// an empty workspace that is not the first on its monitor is there only while it is
-    /// focused. `monitors` must be what `parse` was given.
-    public static func refocus(_ workspaces: [Workspace], on focused: String, monitors: [String: Int] = [:]) -> [Workspace] {
+    /// with `hidingDuplicateEmpty`, an empty workspace that is not the first on its monitor is
+    /// there only while it is focused. `monitors` and `hidingDuplicateEmpty` must be what
+    /// `parse` was given.
+    public static func refocus(
+        _ workspaces: [Workspace],
+        on focused: String,
+        monitors: [String: Int] = [:],
+        hidingDuplicateEmpty: Bool = false
+    ) -> [Workspace] {
         guard !workspaces.isEmpty else { return [] }
         var windows: [String: [WorkspaceWindow]] = [:]
         for workspace in workspaces where !workspace.windows.isEmpty {
             windows[workspace.name] = workspace.windows
         }
         let focusedWindow = workspaces.lazy.compactMap(\.focusedWindow).first
-        return markFocusedWindow(focusedWindow, in: row(windows: windows, focused: focused, monitors: monitors))
+        return markFocusedWindow(focusedWindow, in: row(
+            windows: windows, focused: focused, monitors: monitors, hidingDuplicateEmpty: hidingDuplicateEmpty
+        ))
     }
 }
 

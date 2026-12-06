@@ -65,6 +65,7 @@ private struct SettingsView: View {
             }
 
             Section("Workspace overlay") {
+                Toggle("Hide duplicate empty workspaces", isOn: $model.settings.hideDuplicateEmptyWorkspaces)
                 LabeledContent("Acceleration") {
                     HStack {
                         Slider(

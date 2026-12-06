@@ -178,6 +178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func refreshWorkspaces() {
         refreshGeneration += 1
         let generation = refreshGeneration
+        let hidingDuplicateEmpty = dispatcher.settings.hideDuplicateEmptyWorkspaces
         Task {
             async let windows = shell.output(of: WorkspaceOverview.listWindowsCommand)
             async let focused = shell.output(of: WorkspaceOverview.focusedWorkspaceCommand)
@@ -190,7 +191,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             var workspaces = WorkspaceOverview.parse(
                 windowsJSON: windowsJSON,
                 focusedWorkspace: String(decoding: await focused ?? Data(), as: UTF8.self),
-                monitors: monitors
+                monitors: monitors,
+                hidingDuplicateEmpty: hidingDuplicateEmpty
             )
             workspaces = WorkspaceOverview.markFocusedWindow(
                 WorkspaceOverview.focusedWindow(in: String(decoding: await focusedWindow ?? Data(), as: UTF8.self)),
@@ -210,7 +212,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.monitors = monitors
             if let liveFocus {
                 // Newer than the answer to the query if the focus changed while it ran.
-                workspaces = WorkspaceOverview.refocus(workspaces, on: liveFocus, monitors: monitors)
+                workspaces = WorkspaceOverview.refocus(
+                    workspaces, on: liveFocus, monitors: monitors, hidingDuplicateEmpty: hidingDuplicateEmpty
+                )
             }
             dispatcher.workspaces = workspaces
             overlay.update(workspaces: workspaces, previews: previews)
@@ -250,7 +254,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func focusChanged(to focused: String) {
         liveFocus = focused
         resubscribeDelay = Self.minimumResubscribeDelay
-        let workspaces = WorkspaceOverview.refocus(dispatcher.workspaces, on: focused, monitors: monitors)
+        let workspaces = WorkspaceOverview.refocus(
+            dispatcher.workspaces,
+            on: focused,
+            monitors: monitors,
+            hidingDuplicateEmpty: dispatcher.settings.hideDuplicateEmptyWorkspaces
+        )
         guard workspaces != dispatcher.workspaces else { return }
         dispatcher.workspaces = workspaces
         overlay.update(workspaces: workspaces, previews: previews)

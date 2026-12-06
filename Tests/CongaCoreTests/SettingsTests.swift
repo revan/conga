@@ -21,6 +21,7 @@ import Testing
             #expect(settings.indicatorStartFraction == 0.05)
             #expect(settings.workspaceAcceleration == 1.5)
             #expect(settings.windowSwitcherFraction == 0.15)
+            #expect(!settings.hideDuplicateEmptyWorkspaces)
         }
     }
 
@@ -33,6 +34,7 @@ import Testing
             settings.indicatorStartFraction = 0.1
             settings.workspaceAcceleration = 3.5
             settings.windowSwitcherFraction = 0.25
+            settings.hideDuplicateEmptyWorkspaces = true
             store.save(settings)
             #expect(store.load() == settings)
         }

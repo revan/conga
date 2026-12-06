@@ -27,6 +27,9 @@ public struct Settings: Equatable, Sendable {
     /// Fraction of trackpad height that swiping on up, once the workspace overlay is fully
     /// shown, takes to raise it into the window switcher.
     public var windowSwitcherFraction = 0.15
+    /// When set, the workspace overlay shows only the lowest-numbered empty workspace on each
+    /// monitor (and the focused one), not every empty numbered workspace.
+    public var hideDuplicateEmptyWorkspaces = false
 
     public init() {}
 
@@ -76,6 +79,7 @@ public final class SettingsStore {
         static let indicatorStartFraction = "indicatorStartFraction"
         static let workspaceAcceleration = "workspaceAcceleration"
         static let windowSwitcherFraction = "windowSwitcherFraction"
+        static let hideDuplicateEmptyWorkspaces = "hideDuplicateEmptyWorkspaces"
     }
 
     private let defaults: UserDefaults
@@ -98,6 +102,9 @@ public final class SettingsStore {
         if let value = defaults.object(forKey: Key.windowSwitcherFraction) as? Double {
             settings.windowSwitcherFraction = value
         }
+        if let value = defaults.object(forKey: Key.hideDuplicateEmptyWorkspaces) as? Bool {
+            settings.hideDuplicateEmptyWorkspaces = value
+        }
         return settings.normalized()
     }
 
@@ -109,5 +116,6 @@ public final class SettingsStore {
         defaults.set(settings.indicatorStartFraction, forKey: Key.indicatorStartFraction)
         defaults.set(settings.workspaceAcceleration, forKey: Key.workspaceAcceleration)
         defaults.set(settings.windowSwitcherFraction, forKey: Key.windowSwitcherFraction)
+        defaults.set(settings.hideDuplicateEmptyWorkspaces, forKey: Key.hideDuplicateEmptyWorkspaces)
     }
 }
