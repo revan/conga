@@ -66,7 +66,7 @@ private let window = 7
         #expect(runner.commands.isEmpty)
 
         dispatcher.clickEnded()
-        #expect(runner.commands == ["aerospace move-node-to-workspace --window-id 7 --focus-follows-window 3"])
+        #expect(runner.commands == ["aerospace move-node-to-workspace --window-id 7 --focus-follows-window '3'"])
         #expect(updates.values.last == .hide)
     }
 
@@ -80,7 +80,7 @@ private let window = 7
             .showWorkspaces(progress: 1, selected: "4", carrying: window),
         ])
         dispatcher.clickEnded()
-        #expect(runner.commands == ["aerospace move-node-to-workspace --window-id 7 --focus-follows-window 4"])
+        #expect(runner.commands == ["aerospace move-node-to-workspace --window-id 7 --focus-follows-window '4'"])
     }
 
     @Test func releasingTheClickWithTheFingersDownLeavesTheWindow() {
@@ -116,10 +116,10 @@ private let window = 7
     @Test func withNothingToCarryTheSwipeSwitchesAsUsual() {
         let (dispatcher, runner, updates, _) = makeHeld(carrying: nil)
         swipeToThree(dispatcher)
-        #expect(runner.commands == ["aerospace workspace 3"])
+        #expect(runner.commands == ["aerospace workspace '3'"])
         #expect(updates.values.last == .hide)
         dispatcher.clickEnded()
-        #expect(runner.commands == ["aerospace workspace 3"])
+        #expect(runner.commands == ["aerospace workspace '3'"])
     }
 
     @Test func theWindowIsAskedForOncePerClick() {
@@ -247,6 +247,6 @@ private let window = 7
 @Test func moveWindowCommandFollowsTheWindow() {
     #expect(
         WorkspaceOverview.moveWindowCommand(12, to: "5")
-            == "aerospace move-node-to-workspace --window-id 12 --focus-follows-window 5"
+            == "aerospace move-node-to-workspace --window-id 12 --focus-follows-window '5'"
     )
 }

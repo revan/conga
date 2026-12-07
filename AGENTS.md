@@ -243,6 +243,13 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   `_AXUIElementGetWindow`, made main, raised, and their app activated.
 - **Previews are tiled, not positioned.** AeroSpace parks the windows of hidden workspaces
   off-screen, so their real positions say nothing; each square lays its windows out in a grid.
+- **Workspace names are shell-quoted.** Commands run through `/bin/sh -c`, and the two that
+  take a workspace name (`switchCommand`, `moveWindowCommand`) wrap it with
+  `WorkspaceOverview.shellQuoted`. Names come from the user's AeroSpace config, and only
+  numeric ones reach a command today, since `row` drops the rest; quoting means that filter
+  is not all that stands between a name and the shell, so showing named workspaces later
+  cannot turn one into a command. Anything else interpolated into a command must be an `Int`
+  or quoted the same way.
 - **PATH.** Apps launched from Finder lack Homebrew on `PATH`. At startup the app asks the
   login shell for its `PATH` once (`printenv PATH`, which also works in fish) and runs every
   `aerospace` command through `/bin/sh -c` with it.

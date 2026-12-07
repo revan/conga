@@ -307,7 +307,21 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
     }
 
     @Test func switchCommandNamesTheWorkspace() {
-        #expect(WorkspaceOverview.switchCommand(to: "7") == "aerospace workspace 7")
+        #expect(WorkspaceOverview.switchCommand(to: "7") == "aerospace workspace '7'")
+    }
+
+    /// The shell must see each name as one word, whatever it contains.
+    @Test(arguments: ["7", "a b", "it's", "$(echo injected)", "`echo injected`; echo too", "'", "", "\\ \"q\""])
+    func shellQuotedNamesReachTheCommandUnchanged(name: String) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "printf %s " + WorkspaceOverview.shellQuoted(name)]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        process.waitUntilExit()
+        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        #expect(output == name)
     }
 }
 

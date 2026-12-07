@@ -67,7 +67,7 @@ public enum WorkspaceOverview {
         "aerospace list-monitors --json --format '%{monitor-id}%{monitor-appkit-nsscreen-screens-id}'"
 
     public static func switchCommand(to workspace: String) -> String {
-        "aerospace workspace \(workspace)"
+        "aerospace workspace \(shellQuoted(workspace))"
     }
 
     /// Focuses the window with AeroSpace's ID `window`, switching to its workspace.
@@ -77,7 +77,15 @@ public enum WorkspaceOverview {
 
     /// Moves the window with AeroSpace's ID `window` to `workspace`, and focus with it.
     public static func moveWindowCommand(_ window: Int, to workspace: String) -> String {
-        "aerospace move-node-to-workspace --window-id \(window) --focus-follows-window \(workspace)"
+        "aerospace move-node-to-workspace --window-id \(window) --focus-follows-window \(shellQuoted(workspace))"
+    }
+
+    /// `text` as one shell word: wrapped in single quotes, each `'` in it written as `'\''`.
+    /// Commands run through `/bin/sh -c`, and workspace names come from the user's AeroSpace
+    /// config. Today only numeric names reach a command (`row` drops the rest), but quoting
+    /// keeps that filter from being the only thing between a name and the shell.
+    static func shellQuoted(_ text: String) -> String {
+        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     private struct Entry: Decodable {
