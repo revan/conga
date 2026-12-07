@@ -3,6 +3,9 @@ name: Build
 on:
   push:
     branches: [main]
+    # A version tag also publishes the zip as a GitHub release, which the Homebrew cask
+    # (revan/homebrew-tap, Casks/conga.rb) downloads.
+    tags: ['v*']
   workflow_dispatch:
 
 concurrency:
@@ -14,6 +17,8 @@ jobs:
     # The app target uses macOS 26 APIs behind availability checks, so it needs the macOS 26 SDK.
     runs-on: macos-26
     timeout-minutes: 20
+    permissions:
+      contents: write
     env:
       # Optional: the "Conga Development" certificate and its key, exported from Keychain
       # Access as a .p12 and base64-encoded, plus the export password. Without them the
@@ -38,6 +43,16 @@ jobs:
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           rm "$RUNNER_TEMP/cert.p12"
 
+      - name: Name the build
+        # A tag names the zip and sets the app's version; any other push names it by commit.
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "CONGA_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            echo "ZIP=build/Conga-$GITHUB_REF_NAME.zip" >> "$GITHUB_ENV"
+          else
+            echo "ZIP=build/Conga-$GITHUB_SHA.zip" >> "$GITHUB_ENV"
+          fi
+
       - name: Build the app
         run: scripts/bundle.sh
 
@@ -46,15 +61,24 @@ jobs:
 
       - name: Zip the app
         # ditto keeps the bundle's symlinks, extended attributes and signature intact.
-        run: ditto -c -k --keepParent build/Conga.app "build/Conga-${{ github.sha }}.zip"
+        run: ditto -c -k --keepParent build/Conga.app "$ZIP"
 
       # Upload the zip as it is: archiving it again would wrap it in a second zip.
       # The artifact takes the file's name.
       - uses: actions/upload-artifact@v7
         with:
-          path: build/Conga-${{ github.sha }}.zip
+          path: ${{ env.ZIP }}
           archive: false
           if-no-files-found: error
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The sha256 goes in the cask.
+        run: |
+          shasum -a 256 "$ZIP" | tee -a "$GITHUB_STEP_SUMMARY"
+          gh release create "$GITHUB_REF_NAME" "$ZIP" --title "$GITHUB_REF_NAME" --generate-notes
 
       - name: Remove signing keychain
         if: always() && env.SIGN_CERT_P12 != ''

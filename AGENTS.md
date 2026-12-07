@@ -34,6 +34,13 @@ certificate if the `CONGA_SIGN_CERT_P12` (base64 of a .p12 exported from Keychai
 notarized, so a downloaded copy is quarantined: run `xattr -dr com.apple.quarantine Conga.app`
 or open it with Control-click → Open.
 
+Pushing a `v*` tag runs the same build with the app's version set from the tag
+(`CONGA_VERSION`, which `scripts/bundle.sh` writes into `Info.plist`) and publishes
+`Conga-<tag>.zip` as a GitHub release, printing its sha256 in the job summary. The Homebrew
+cask, `Casks/conga.rb` in `revan/homebrew-tap`, installs that zip and removes the quarantine
+attribute; after a release, bump its `version` and `sha256`. Install with
+`brew install --cask revan/tap/conga`.
+
 ## Layout
 
 - `Sources/CongaCore` — all logic, no AppKit. Everything here is unit tested.
