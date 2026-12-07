@@ -27,7 +27,12 @@ the Command Line Tools (no Xcode), where SwiftPM does not find the Swift Testing
 by itself. For the same reason there is no Xcode project and no XCTest; tests use Swift Testing.
 
 CI (`.github/workflows/test.yml`) runs `scripts/test.sh` on a `macos-26` runner for pushes to
-`main` and for pull requests.
+`main` and for pull requests. `.github/workflows/build.yml` runs `scripts/bundle.sh` on pushes
+to `main` and uploads `Conga.zip` as a workflow artifact. It signs with the `Conga Development`
+certificate if the `CONGA_SIGN_CERT_P12` (base64 of a .p12 exported from Keychain Access) and
+`CONGA_SIGN_CERT_PASSWORD` secrets are set, and ad hoc otherwise. Either way the app is not
+notarized, so a downloaded copy is quarantined: run `xattr -dr com.apple.quarantine Conga.app`
+or open it with Control-click → Open.
 
 ## Layout
 

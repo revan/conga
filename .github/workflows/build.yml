@@ -1,0 +1,59 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # The app target uses macOS 26 APIs behind availability checks, so it needs the macOS 26 SDK.
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      # Optional: the "Conga Development" certificate and its key, exported from Keychain
+      # Access as a .p12 and base64-encoded, plus the export password. Without them the
+      # app is signed ad hoc.
+      SIGN_CERT_P12: ${{ secrets.CONGA_SIGN_CERT_P12 }}
+      SIGN_CERT_PASSWORD: ${{ secrets.CONGA_SIGN_CERT_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Import signing certificate
+        if: env.SIGN_CERT_P12 != ''
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          echo "$SIGN_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$SIGN_CERT_PASSWORD" -T /usr/bin/codesign
+          # Let codesign use the key without a prompt.
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+
+      - name: Build the app
+        run: scripts/bundle.sh
+
+      - name: Show signature
+        run: codesign --display --verbose=2 build/Conga.app 2>&1 | grep -E 'Authority|Signature|Identifier'
+
+      - name: Zip the app
+        # ditto keeps the bundle's symlinks, extended attributes and signature intact.
+        run: ditto -c -k --keepParent build/Conga.app build/Conga.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Conga-${{ github.sha }}
+          path: build/Conga.zip
+          if-no-files-found: error
+
+      - name: Remove signing keychain
+        if: always() && env.SIGN_CERT_P12 != ''
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
