@@ -30,6 +30,8 @@ final class WorkspaceOverlayWindow {
     private static let switcherGap: CGFloat = 32
     private static let switcherSlide: CGFloat = 16
     private static let switcherCornerRadius: CGFloat = 10
+    /// How much of the blur behind a preview's caption shows; the rest lets the preview through.
+    private static let captionBlurOpacity: CGFloat = 0.55
     /// Space between a selected preview and its outline.
     private static let switcherOutlineInset: CGFloat = 6
 
@@ -292,7 +294,9 @@ final class WorkspaceOverlayWindow {
             container.layer?.shadowOpacity = 0.45
             container.layer?.shadowRadius = 16
             container.layer?.shadowOffset = CGSize(width: 0, height: -6)
-            let tile = makeTile(for: window, in: container.bounds, cornerRadius: Self.switcherCornerRadius)
+            let tile = makeTile(
+                for: window, in: container.bounds, cornerRadius: Self.switcherCornerRadius, fontSize: 13
+            )
             if previews[window.id] == nil {
                 // A name alone, floating over whatever is behind, is hard to read: give it the
                 // glass the squares have, as it has in them.
@@ -422,17 +426,28 @@ final class WorkspaceOverlayWindow {
         return container
     }
 
-    /// A preview of the window fitted into `cell`, or its name if there is no preview.
-    private func makeTile(for window: WorkspaceWindow, in cell: CGRect, cornerRadius: CGFloat = 4) -> NSView {
+    /// A preview of the window fitted into `cell`, with its name over the bottom edge, or its
+    /// name alone if there is no preview.
+    private func makeTile(
+        for window: WorkspaceWindow, in cell: CGRect, cornerRadius: CGFloat = 4, fontSize: CGFloat = 11
+    ) -> NSView {
         if let preview = previews[window.id] {
             let size = NSSize(width: preview.width, height: preview.height)
-            let view = NSImageView(frame: WorkspaceOverviewLayout.aspectFit(size, in: cell))
+            let tile = NSView(frame: WorkspaceOverviewLayout.aspectFit(size, in: cell))
+            tile.wantsLayer = true
+            tile.layer?.cornerRadius = cornerRadius
+            tile.layer?.masksToBounds = true
+            // Behind a window that is partly transparent, so the row does not show through it.
+            tile.layer?.backgroundColor = NSColor(white: 0.12, alpha: 1).cgColor
+            let view = NSImageView(frame: tile.bounds)
             view.image = NSImage(cgImage: preview, size: size)
             view.imageScaling = .scaleAxesIndependently
-            view.wantsLayer = true
-            view.layer?.cornerRadius = cornerRadius
-            view.layer?.masksToBounds = true
-            return view
+            tile.addSubview(view)
+            if let caption = makeCaption(window.displayName, width: tile.bounds.width, fontSize: fontSize),
+               caption.frame.height <= tile.bounds.height / 2 {
+                tile.addSubview(caption)
+            }
+            return tile
         }
 
         let tile = NSView(frame: cell)
@@ -440,18 +455,52 @@ final class WorkspaceOverlayWindow {
         tile.layer?.cornerRadius = cornerRadius + 2
         tile.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.35).cgColor
 
-        let name = NSTextField(wrappingLabelWithString: window.displayName)
-        name.font = .systemFont(ofSize: 11, weight: .medium)
-        name.textColor = .white
-        name.alignment = .center
-        name.maximumNumberOfLines = 2
-        name.cell?.truncatesLastVisibleLine = true
-        name.cell?.lineBreakMode = .byTruncatingTail
+        let name = makeNameLabel(window.displayName, fontSize: fontSize, lines: 2)
         let padding: CGFloat = 4
         let fitting = name.sizeThatFits(NSSize(width: cell.width - 2 * padding, height: cell.height))
         let height = min(fitting.height, cell.height)
         name.frame = NSRect(x: padding, y: (cell.height - height) / 2, width: cell.width - 2 * padding, height: height)
         tile.addSubview(name)
         return tile
+    }
+
+    /// The window's name on one line, in a band of blur across the bottom of a preview `width`
+    /// wide, so it reads over light and dark previews alike. Nil for an empty name.
+    private func makeCaption(_ text: String, width: CGFloat, fontSize: CGFloat) -> NSView? {
+        guard !text.isEmpty else { return nil }
+        let name = makeNameLabel(text, fontSize: fontSize, lines: 1)
+        let padding = (fontSize * 0.4).rounded()
+        let labelHeight = name.sizeThatFits(NSSize(width: width - 2 * padding, height: .greatestFiniteMagnitude)).height
+        let frame = NSRect(x: 0, y: 0, width: width, height: (labelHeight + 2 * padding * 0.6).rounded(.up))
+        let caption = NSView(frame: frame)
+        // Blurs the preview behind it, within the panel, rather than the screen behind the panel.
+        // Partly transparent, so the preview still shows through; the text's shadow keeps it
+        // readable where the blur alone would not.
+        let blur = NSVisualEffectView(frame: caption.bounds)
+        blur.blendingMode = .withinWindow
+        blur.material = .hudWindow
+        blur.appearance = NSAppearance(named: .darkAqua)
+        blur.state = .active
+        blur.alphaValue = Self.captionBlurOpacity
+        caption.addSubview(blur)
+        let shadow = NSShadow()
+        shadow.shadowColor = .black.withAlphaComponent(0.8)
+        shadow.shadowBlurRadius = 3
+        shadow.shadowOffset = .zero
+        name.shadow = shadow
+        name.frame = NSRect(x: padding, y: (frame.height - labelHeight) / 2, width: width - 2 * padding, height: labelHeight)
+        caption.addSubview(name)
+        return caption
+    }
+
+    private func makeNameLabel(_ text: String, fontSize: CGFloat, lines: Int) -> NSTextField {
+        let name = NSTextField(wrappingLabelWithString: text)
+        name.font = .systemFont(ofSize: fontSize, weight: .medium)
+        name.textColor = .white
+        name.alignment = .center
+        name.maximumNumberOfLines = lines
+        name.cell?.truncatesLastVisibleLine = true
+        name.cell?.lineBreakMode = .byTruncatingTail
+        return name
     }
 }

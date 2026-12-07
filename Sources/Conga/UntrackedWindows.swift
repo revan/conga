@@ -17,11 +17,16 @@ enum UntrackedWindows {
 
     /// Ordinary windows of other apps that are on screen, front to back, other than `tracked`,
     /// each with the index in `NSScreen.screens`, counting from 1, of the screen its centre is on.
+    /// With Accessibility permission, only windows their app lists as windows, other than those
+    /// it calls `AXUnknown`: that leaves out parts of a window drawn in windows of their own, such
+    /// as Chrome's find bar, which could not be focused anyway.
     static func onScreen(excluding tracked: Set<Int>) -> [(window: WorkspaceWindow, screen: Int?)] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
         let ownPID = Int(getpid())
         let primaryTop = NSScreen.screens.first?.frame.maxY ?? 0
+        let checksAccessibility = AXIsProcessTrusted()
+        var focusable: [pid_t: Set<Int>] = [:]
         return list.compactMap { info in
             guard let id = info[kCGWindowNumber as String] as? Int, !tracked.contains(id),
                   info[kCGWindowLayer as String] as? Int == 0,
@@ -29,8 +34,14 @@ enum UntrackedWindows {
                   info[kCGWindowOwnerPID as String] as? Int != ownPID,
                   let dictionary = info[kCGWindowBounds as String] as? NSDictionary,
                   let bounds = CGRect(dictionaryRepresentation: dictionary),
-                  bounds.width >= minimumSide, bounds.height >= minimumSide
+                  bounds.width >= minimumSide, bounds.height >= minimumSide,
+                  let pid = (info[kCGWindowOwnerPID as String] as? Int).map({ pid_t($0) })
             else { return nil }
+            if checksAccessibility {
+                let windows = focusable[pid] ?? focusableWindows(of: pid)
+                focusable[pid] = windows
+                guard windows.contains(id) else { return nil }
+            }
             // The window server's coordinates have their origin at the top left of the primary
             // screen; AppKit's at its bottom left.
             let center = CGPoint(x: bounds.midX, y: primaryTop - bounds.midY)
@@ -68,6 +79,27 @@ enum UntrackedWindows {
         AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
         AXUIElementPerformAction(window, kAXRaiseAction as CFString)
         NSRunningApplication(processIdentifier: pid)?.activate()
+    }
+
+    /// The window server's IDs of the windows the app with `pid` lists through Accessibility,
+    /// other than those whose subrole is `AXUnknown`.
+    private static func focusableWindows(of pid: pid_t) -> Set<Int> {
+        let app = AXUIElementCreateApplication(pid)
+        // An app that is busy should not hold up the overlay.
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
+              let windows = value as? [AXUIElement]
+        else { return [] }
+        return Set(windows.compactMap { element in
+            var subrole: CFTypeRef?
+            AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subrole)
+            var windowID = CGWindowID(0)
+            guard subrole as? String != kAXUnknownSubrole,
+                  _AXUIElementGetWindow(element, &windowID) == .success
+            else { return nil }
+            return Int(windowID)
+        })
     }
 
     private static func owner(of id: Int) -> pid_t? {

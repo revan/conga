@@ -152,7 +152,14 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   window switcher; the squares scale them down.
 - **Previews need Screen Recording permission.** They come from ScreenCaptureKit
   (`CGWindowListCreateImage` is obsolete in the macOS 15 SDK). Without the permission, or for
-  any window that fails to capture, the tile shows the window's title instead. The app asks at
+  any window that fails to capture, the tile shows the window's title instead. A captured preview
+  shows the same title on one line over its bottom edge, in a band of blur (an
+  `NSVisualEffectView` blending within the panel, at 55% opacity, the text shadowed), left out
+  where it would cover over half the preview. Previews sit on an opaque dark tile, so a partly
+  transparent window does not show the row through it. Some apps (Ghostty, measured) stop drawing
+  a window while its workspace is hidden, and it captures as a mostly transparent image;
+  `PreviewCheck` counts a capture with under half its pixels drawn, sampled at 32×32, as no
+  preview, so it gets the title tile. The app asks at
   launch, and macOS asks again now and then about bypassing its window picker. Whether a
   grant survives a rebuild depends on the signature (see **Signing**).
 - **The overlay swallows scrolling.** MultitouchSupport only observes, so the fingers that
@@ -239,7 +246,9 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   list and adds them, last, to the workspace shown on their screen
   (`aerospace list-workspaces --monitor all --visible` with `list-monitors`'
   `monitor-appkit-nsscreen-screens-id`). A window on a screen showing a workspace not in the
-  row is left out. They are focused through Accessibility: matched by the private
+  row is left out. With Accessibility permission only windows the app lists in `AXWindows`,
+  and not with subrole `AXUnknown`, are taken, which drops pieces of a window drawn as windows of
+  their own, such as Chrome's find bar. They are focused through Accessibility: matched by the private
   `_AXUIElementGetWindow`, made main, raised, and their app activated.
 - **Previews are tiled, not positioned.** AeroSpace parks the windows of hidden workspaces
   off-screen, so their real positions say nothing; each square lays its windows out in a grid.
