@@ -39,7 +39,8 @@ Pushing a `v*` tag runs the same build with the app's version set from the tag
 `Conga-<tag>.zip` as a GitHub release, printing its sha256 in the job summary. The Homebrew
 cask, `Casks/conga.rb` in `revan/homebrew-tap`, installs that zip and removes the quarantine
 attribute; after a release, bump its `version` and `sha256`. Install with
-`brew install --cask revan/tap/conga`.
+`brew tap revan/tap`, `brew trust revan/tap` (Homebrew loads nothing from a third-party tap
+until it is trusted) and `brew install --cask revan/tap/conga`.
 
 ## Layout
 
