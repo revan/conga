@@ -45,7 +45,7 @@ CI (`.github/workflows/test.yml`) runs `scripts/test.sh` on a `macos-26` runner 
     sideways travel into a selected item; `WorkspaceSeeker` applies it to workspaces.
 - `Sources/Conga` — the AppKit/SwiftUI shell: status item, settings window, the HUD panel
   (`WorkspaceOverlayWindow`, styled by `HUDStyle`), `WindowPreviews`, `UntrackedWindows`,
-  `InputTap`, and `MultitouchMonitor`. Keep it thin; it has no tests.
+  `InputTap`, `MultitouchMonitor`, and `CongaIcon`. Keep it thin; it has no tests.
 - `Sources/CMultitouch` — C declarations for the private framework. No code.
 - `Tests/CongaCoreTests` — tests for `CongaCore`.
 
@@ -241,6 +241,14 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
 - **System gesture conflict.** macOS's own four-finger swipes (System Settings → Trackpad →
   More Gestures → "Swipe between full-screen applications" and "Mission Control") must be off
   or set to three fingers, or both will react.
+- **The icon is drawn in code.** `CongaIcon` draws four figures in a line receding to the
+  right, each cut out around the one in front and at 100/90/80/70% opacity. The status item
+  uses it as a template image, so the opacities become the menu bar's second tone, and
+  `scripts/bundle.sh` runs `Conga --write-iconset` and `iconutil` to make
+  `Contents/Resources/Conga.icns` (white figures on a coral tile, on Apple's 824-in-1024
+  grid). The figure is our own drawing, after SF Symbols' standing figure: Apple's licence
+  does not allow SF Symbols in app icons. Without Xcode there is no Icon Composer, so the
+  icon has no Liquid Glass layers or dark and tinted variants.
 - The overlay uses `NSGlassEffectView` on macOS 26+ and falls back to `NSVisualEffectView`.
 
 No README, by request.

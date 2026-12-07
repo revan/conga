@@ -1,5 +1,17 @@
 import AppKit
 
+// `scripts/bundle.sh` runs this to make the app icon, then exits.
+if let flag = CommandLine.arguments.firstIndex(of: "--write-iconset"),
+   CommandLine.arguments.indices.contains(flag + 1) {
+    do {
+        try CongaIcon.writeIconset(to: URL(filePath: CommandLine.arguments[flag + 1]))
+        exit(0)
+    } catch {
+        FileHandle.standardError.write(Data("Could not write the iconset: \(error)\n".utf8))
+        exit(1)
+    }
+}
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

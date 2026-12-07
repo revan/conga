@@ -7,8 +7,14 @@ cd "$(dirname "$0")/.."
 swift build -c release
 app=build/Conga.app
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/Conga" "$app/Contents/MacOS/Conga"
+# The app draws its own icon; iconutil packs it.
+iconset=build/Conga.iconset
+rm -rf "$iconset"
+"$app/Contents/MacOS/Conga" --write-iconset "$iconset"
+iconutil --convert icns --output "$app/Contents/Resources/Conga.icns" "$iconset"
+rm -rf "$iconset"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 # A stable identity keeps Accessibility and Screen Recording grants across builds;
 # ad-hoc signing makes every build a new app to the permission system.
