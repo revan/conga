@@ -264,10 +264,21 @@ final class InputTap: Sendable {
     }
 
     private func removeTapsForLostTrust() {
-        let hadTaps = state.withLockUnchecked { $0.taps != nil }
+        // A click still down will never be seen to end once the taps are gone, which would leave
+        // a carried window, and the overlay with it, waiting for good. End it here instead.
+        let (hadTaps, onClick): (Bool, (@Sendable (Click) -> Void)?) = state.withLockUnchecked { state in
+            guard state.taps != nil else { return (false, nil) }
+            guard state.clicks.isDown else { return (true, nil) }
+            state.clicks = ClickFilter()
+            return (true, state.onClick)
+        }
         guard hadTaps else { return }
         NSLog("Conga: Accessibility permission was taken away; removing the event taps")
         removeTaps()
+        if let onClick {
+            let location = CGEvent(source: nil)?.location ?? .zero
+            onClick(.up(location, moved: false))
+        }
         DispatchQueue.main.async { [self] in
             MainActor.assumeIsolated { waitForTrust() }
         }

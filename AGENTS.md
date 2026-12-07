@@ -139,7 +139,8 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   somewhere new to switch to. They are grouped by monitor (`aerospace list-workspaces --all` gives each
   workspace's monitor ID), monitors in ID order and numbers in order within each, and the
   row leaves an extra half square between one monitor's group and the next; seeking crosses
-  the gap like any other step. If `aerospace` fails the overlay does not appear. `GestureDispatcher.workspaces`
+  the gap like any other step. If `aerospace list-windows` fails the overlay does not appear,
+  and the cached list is emptied, so a release does nothing rather than acting on the last answer. `GestureDispatcher.workspaces`
   holds the same list for seeking, so until a gesture's refresh arrives, a few tens of
   milliseconds in, it selects from the previous swipe's list.
 - **Focus is followed between swipes.** So that the overlay never opens on a workspace that was
@@ -196,7 +197,8 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   little as possible, and `InputTap` removes every tap as soon as the permission is found
   missing: on the notification above, on each mouse-down, every 0.25 s while a filtering tap
   sees events, when a tap is disabled, and before neutralising a click. It then waits for the
-  permission again. Taps are also removed when the app quits.
+  permission again. A click still down then is reported as released, since its mouse-up will
+  never be seen, so a carried window is dropped where it is and the overlay closes. Taps are also removed when the app quits.
 - **Carrying a window.** `InputTap` watches the left button with a listen-only tap, enabled
   whenever Conga is, which the window server never waits for; a third tap, which can drop and
   move events, is enabled only while a click is neutralised. While a click is held, `GestureDispatcher.clickBegan` takes the touches down at
@@ -248,7 +250,9 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   `monitor-appkit-nsscreen-screens-id`). A window on a screen showing a workspace not in the
   row is left out. With Accessibility permission only windows the app lists in `AXWindows`,
   and not with subrole `AXUnknown`, are taken, which drops pieces of a window drawn as windows of
-  their own, such as Chrome's find bar. They are focused through Accessibility: matched by the private
+  their own, such as Chrome's find bar. Those queries run off the main actor, 0.25 s at most
+  per app, so a busy app does not stall the gesture. They are focused through Accessibility
+  (with the same timeout, on the main actor): matched by the private
   `_AXUIElementGetWindow`, made main, raised, and their app activated.
 - **Previews are tiled, not positioned.** AeroSpace parks the windows of hidden workspaces
   off-screen, so their real positions say nothing; each square lays its windows out in a grid.
@@ -261,7 +265,10 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   or quoted the same way.
 - **PATH.** Apps launched from Finder lack Homebrew on `PATH`. At startup the app asks the
   login shell for its `PATH` once (`printenv PATH`, which also works in fish) and runs every
-  `aerospace` command through `/bin/sh -c` with it.
+  `aerospace` command through `/bin/sh -c` with it. The shell gets 3 s
+  (`ShellCommandRunner.loginShellTimeout`); a slower one is killed and a fallback `PATH`
+  (Homebrew's directories before the inherited one) is used, so a stuck startup file cannot
+  hang launch.
 - **Stdin is a pseudo-terminal.** Commands get a pty as stdin because some tools, AeroSpace
   0.20+ included, refuse to run with a non-TTY stdin. Stdout and stderr are discarded; a
   non-zero exit is logged with `NSLog`.

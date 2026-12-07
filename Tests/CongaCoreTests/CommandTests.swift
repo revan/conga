@@ -264,4 +264,16 @@ private final class RecordingRunner: CommandRunning {
         let environment = ShellCommandRunner.loginShellEnvironment(base: ["SHELL": "/nonexistent/shell", "PATH": "/usr/bin"])
         #expect(environment["PATH"] == "/opt/homebrew/bin:/usr/local/bin:/usr/bin")
     }
+
+    @Test func loginShellPathGivesUpOnAShellThatDoesNotExit() throws {
+        // Ignores its arguments, as a login shell stuck in a startup file would.
+        let shell = FileManager.default.temporaryDirectory.appendingPathComponent("conga-stuck-shell-\(UUID())")
+        try "#!/bin/sh\nsleep 30\n".write(to: shell, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shell.path)
+        defer { try? FileManager.default.removeItem(at: shell) }
+
+        let start = Date()
+        #expect(ShellCommandRunner.loginShellPath(shell: shell.path, timeout: 0.3) == nil)
+        #expect(Date().timeIntervalSince(start) < 5)
+    }
 }

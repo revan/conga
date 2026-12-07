@@ -187,7 +187,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             async let focusedWindow = shell.output(of: WorkspaceOverview.focusedWindowCommand)
             async let visibleOutput = shell.output(of: WorkspaceOverview.visibleWorkspacesCommand)
             async let screensJSON = shell.output(of: WorkspaceOverview.screensCommand)
-            guard let windowsJSON = await windows else { return }
+            guard let windowsJSON = await windows else {
+                // AeroSpace is not answering: show nothing rather than the last answer, which
+                // a release would act on.
+                guard generation == refreshGeneration else { return }
+                dispatcher.workspaces = []
+                overlay.update(workspaces: [], previews: previews)
+                return
+            }
             let monitors = WorkspaceOverview.monitors(inJSON: await monitorsJSON ?? Data())
             var workspaces = WorkspaceOverview.parse(
                 windowsJSON: windowsJSON,
@@ -207,7 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Read after AeroSpace has answered, so a window it lists is not taken for one it does not.
             let tracked = Set(workspaces.flatMap(\.windows).map(\.id))
             workspaces = WorkspaceOverview.adding(
-                untracked: UntrackedWindows.onScreen(excluding: tracked), to: workspaces, visible: visible
+                untracked: await UntrackedWindows.onScreen(excluding: tracked), to: workspaces, visible: visible
             )
             guard generation == refreshGeneration else { return }
             self.monitors = monitors

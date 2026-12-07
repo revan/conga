@@ -137,7 +137,11 @@ public struct ShellCommandRunner: CommandRunning, Sendable {
         return environment
     }
 
-    static func loginShellPath(shell: String) -> String? {
+    /// How long the login shell gets to print its `PATH` before the fallback is used. It runs
+    /// at launch, before the app can do anything else.
+    static let loginShellTimeout = 3.0
+
+    static func loginShellPath(shell: String, timeout: Double = loginShellTimeout) -> String? {
         let process = Process()
         let pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: shell)
@@ -146,14 +150,33 @@ public struct ShellCommandRunner: CommandRunning, Sendable {
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
         do {
             try process.run()
         } catch {
             return nil
         }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
+        // Read while it runs, so a shell that prints a lot is not left blocked on the pipe.
+        let output = OSAllocatedUnfairLock<Data?>(initialState: nil)
+        let read = DispatchSemaphore(value: 0)
+        let reader = pipe.fileHandleForReading
+        DispatchQueue.global(qos: .userInitiated).async {
+            let data = reader.readDataToEndOfFile()
+            output.withLock { $0 = data }
+            read.signal()
+        }
+        // A slow or stuck startup file must not hold up the app: give up after `timeout`, also
+        // if something the shell started in the background keeps the pipe open.
+        let deadline = DispatchTime.now() + timeout
+        guard exited.wait(timeout: deadline) == .success else {
+            process.terminate()
+            return nil
+        }
+        guard read.wait(timeout: deadline) == .success,
+              process.terminationStatus == 0,
+              let data = output.withLock({ $0 })
+        else { return nil }
         // Shell startup files may print their own output first; PATH is the last line.
         let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)
         guard let path = lines.last, path.contains("/") else { return nil }
