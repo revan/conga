@@ -122,6 +122,16 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
         }
     }
 
+    @Test func refocusAddsOrDropsDuplicateEmptyWorkspacesWhenHidingChanges() {
+        // A carry starts and ends with the cached list, before any refresh.
+        let data = json([(1, "A", "a", "1"), (2, "B", "b", "3"), (3, "C", "c", "7")])
+        let monitors = ["1": 1, "2": 1, "3": 1, "4": 1, "10": 2, "7": 2, "8": 2, "9": 2]
+        let hidden = WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: "1", monitors: monitors, hidingDuplicateEmpty: true)
+        let all = WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: "1", monitors: monitors)
+        #expect(WorkspaceOverview.refocus(hidden, on: "1", monitors: monitors) == all)
+        #expect(WorkspaceOverview.refocus(all, on: "1", monitors: monitors, hidingDuplicateEmpty: true) == hidden)
+    }
+
     @Test func hidingDuplicatesIncludesTheFirstEmptyWorkspaceOnEachMonitor() {
         let data = json([(1, "A", "a", "1"), (2, "B", "b", "3"), (3, "C", "c", "7")])
         let monitors = ["1": 1, "2": 1, "3": 1, "4": 1, "10": 2, "7": 2, "8": 2, "9": 2, "beeper": 2]

@@ -136,7 +136,9 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   place. Only workspaces whose name is a number are shown: by default all of them, empty or
   not. With `Settings.hideDuplicateEmptyWorkspaces` (off by default) the empty ones are cut to
   the focused one and the lowest-numbered empty one on each monitor, so there is still always
-  somewhere new to switch to. They are grouped by monitor (`aerospace list-workspaces --all` gives each
+  somewhere new to switch to. While a window is carried they are all shown, so it can go to
+  any empty workspace; the cached list gains them as the carry starts and loses them as the
+  overlay closes, without waiting for a refresh. They are grouped by monitor (`aerospace list-workspaces --all` gives each
   workspace's monitor ID), monitors in ID order and numbers in order within each, and the
   row leaves an extra half square between one monitor's group and the next; seeking crosses
   the gap like any other step. If `aerospace list-windows` fails the overlay does not appear,

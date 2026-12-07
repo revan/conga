@@ -27,7 +27,8 @@ public struct Settings: Equatable, Sendable {
     /// shown, takes to raise it into the window switcher.
     public var windowSwitcherFraction = 0.15
     /// When set, the workspace overlay shows only the lowest-numbered empty workspace on each
-    /// monitor (and the focused one), not every empty numbered workspace.
+    /// monitor (and the focused one), not every empty numbered workspace. Never while a
+    /// window is carried (see `hidesDuplicateEmptyWorkspaces(carrying:)`).
     public var hideDuplicateEmptyWorkspaces = false
 
     public init() {}
@@ -39,6 +40,12 @@ public struct Settings: Equatable, Sendable {
             sidewaysTrigger: max(triggerFraction * Self.sidewaysTriggerScale, indicatorStartFraction),
             raise: windowSwitcherFraction
         )
+    }
+
+    /// Whether the overlay leaves out duplicate empty workspaces. A carried window can go to
+    /// any empty workspace, so while one is carried they are all shown.
+    public func hidesDuplicateEmptyWorkspaces(carrying: Bool) -> Bool {
+        hideDuplicateEmptyWorkspaces && !carrying
     }
 
     /// How shown the window switcher's previews are at `raise`. They fade in over the last

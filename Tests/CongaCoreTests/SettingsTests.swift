@@ -38,6 +38,15 @@ import Testing
         }
     }
 
+    @Test func carryingAWindowShowsEveryEmptyWorkspace() {
+        var settings = Settings()
+        #expect(!settings.hidesDuplicateEmptyWorkspaces(carrying: false))
+        #expect(!settings.hidesDuplicateEmptyWorkspaces(carrying: true))
+        settings.hideDuplicateEmptyWorkspaces = true
+        #expect(settings.hidesDuplicateEmptyWorkspaces(carrying: false))
+        #expect(!settings.hidesDuplicateEmptyWorkspaces(carrying: true))
+    }
+
     @Test func thresholdsMirrorFractions() {
         var settings = Settings()
         settings.triggerFraction = 0.3

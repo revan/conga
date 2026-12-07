@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The focused workspace as AeroSpace last reported it through `subscribe`, or nil while
     /// no subscription is running.
     private var liveFocus: String?
+    /// Whether the overlay's list leaves out duplicate empty workspaces: the setting, except
+    /// while a window is carried.
+    private var hidingDuplicateEmpty = false
     /// The monitor each workspace was on at the last refresh, by name.
     private var monitors: [String: Int] = [:]
     private var focusSubscription: RunningCommand?
@@ -76,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !isPeeking {
                 isPeeking = true
                 inputTap.isBlocking = true
+                setHidingDuplicateEmpty(dispatcher.settings.hidesDuplicateEmptyWorkspaces(carrying: carrying != nil))
                 if liveFocus == nil {
                     // The list may say the wrong workspace is focused. Outline nothing until the
                     // refresh says which one is.
@@ -95,7 +99,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             isPeeking = false
             inputTap.isBlocking = false
             overlay.hide()
+            // After a carry, so the next gesture does not open on every empty workspace.
+            setHidingDuplicateEmpty(dispatcher.settings.hideDuplicateEmptyWorkspaces)
         }
+    }
+
+    /// Adds or drops the duplicate empty workspaces in the cached list at once, rather than
+    /// when the next refresh arrives.
+    private func setHidingDuplicateEmpty(_ hiding: Bool) {
+        guard hiding != hidingDuplicateEmpty else { return }
+        hidingDuplicateEmpty = hiding
+        guard let focused = liveFocus ?? dispatcher.workspaces.first(where: \.isFocused)?.name else { return }
+        dispatcher.workspaces = WorkspaceOverview.refocus(
+            dispatcher.workspaces, on: focused, monitors: monitors, hidingDuplicateEmpty: hiding
+        )
+        overlay.update(workspaces: dispatcher.workspaces, previews: previews)
     }
 
     private func clicked(_ click: InputTap.Click) {
@@ -176,7 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func refreshWorkspaces() {
         refreshGeneration += 1
         let generation = refreshGeneration
-        let hidingDuplicateEmpty = dispatcher.settings.hideDuplicateEmptyWorkspaces
+        let hidingDuplicateEmpty = hidingDuplicateEmpty
         Task {
             async let windows = shell.output(of: WorkspaceOverview.listWindowsCommand)
             async let focused = shell.output(of: WorkspaceOverview.focusedWorkspaceCommand)
@@ -263,7 +281,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             dispatcher.workspaces,
             on: focused,
             monitors: monitors,
-            hidingDuplicateEmpty: dispatcher.settings.hideDuplicateEmptyWorkspaces
+            hidingDuplicateEmpty: hidingDuplicateEmpty
         )
         guard workspaces != dispatcher.workspaces else { return }
         dispatcher.workspaces = workspaces
