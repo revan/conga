@@ -102,6 +102,12 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   recognised, a frame in which the fingers move more sideways than up or down does not change
   how far up the swipe is, so seeking with a hand that is not level does not fade the overlay;
   moving mostly down still does.
+- **Fading out is not seeking.** Once a swipe up has shown the overlay fully, swiping back
+  down fades it out, and while it is fading sideways movement does not move the outline, so
+  the workspace never changes out of sight. Moving `GestureRecognizer.restoreDistance` (2% of
+  trackpad width) sideways in frames that move more sideways than vertically shows it fully
+  again, as if the fingers were at the trigger: seeking carries on, counting that movement so
+  the first step takes no longer than usual, and swiping down fades it out anew. Sideways movement while a swipe up is still fading in seeks as usual.
 - **Seeking.** Once a swipe up is recognised, or a sideways swipe passes its trigger, every
   tenth of the trackpad's width the fingers move sideways moves the outline one workspace, in
   the direction of the fingers (reversed by `naturalScroll`). The row does not wrap; pushing past an end drags the starting point
@@ -195,18 +201,21 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   indicator start distance of slack first, so overshooting the overlay does not start it: a
   swipe up raises from the trigger plus that distance, a sideways swipe from that distance of
   upward travel after its trigger. Swiping down lowers it, and below zero a swipe up fades
-  as before while a sideways one stays open. While it rises the outlined workspace is held
-  (`WorkspaceSeeker.resume` every frame), its square lifts 20% of its side, and larger
+  as before while a sideways one stays open. While it rises sideways movement still seeks
+  workspaces, leaving the raise where it is, and the squares lower and lift with the same
+  short slide as the outline; the outlined square lifts 20% of its side, and larger
   previews of its windows fade in above the row, centred on it and shrunk to fit the screen.
   They stay hidden for the first part of the raise and fade in over its last stretch, as long
   as the row fades in over on a swipe up (trigger minus indicator start, capped at the raise;
   `Settings.switcherOpacity`), becoming fully shown just as the raise completes. A window with
   no preview gets a glass card behind its name, as it has inside a square.
-  At 1 the outline moves to the focused window (`Workspace.focusedWindow`, from
+  At 1, on a workspace with windows (as soon as the outline reaches one, if already at 1), the
+  switcher opens: the outline moves to the focused window (`Workspace.focusedWindow`, from
   `aerospace list-windows --focused`) on the focused workspace, or else the first, and
   sideways movement seeks windows with a `RowSeeker` started at the current offset. It
   closes again only below `GestureDispatcher.switcherExitRaise` (0.9), so jitter at the top
-  does not flip it, and seeking workspaces carries on from the raised one. Lifting with it
+  does not flip it, and seeking workspaces carries on from the raised one
+  (`WorkspaceSeeker.resume`). Lifting with it
   open runs `aerospace focus --window-id <id>`, even for the focused window, since an
   untracked one may be in front of it; lifting before it opens switches workspace as usual.
   It is off while a window is carried.

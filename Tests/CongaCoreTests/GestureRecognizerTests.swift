@@ -226,10 +226,41 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
     }
 
     @Test func sidewaysOffsetSurvivesSwipingBackDown() throws {
-        let result = events([frame(4), frame(4, y: 0.8), frame(4, x: 0.7, y: 0.3)])
+        let result = events([frame(4), frame(4, y: 0.8), frame(4, x: 0.7, y: 0.8), frame(4, x: 0.7, y: 0.3)])
         #expect(peek(result.last) == 0)
-        guard case .peek(_, let offset, _) = result.last else { return }
-        #expect(abs(offset - 0.2) < 1e-9)
+        #expect(close(offset(result.last), 0.2))
+    }
+
+    @Test func movementWhileFadingOutDoesNotSeek() {
+        let result = events([frame(4), frame(4, y: 0.8), frame(4, x: 0.6, y: 0.6), frame(4, x: 0.6, y: 0.4)])
+        #expect(close(peek(result[1]), 1.0 / 3) && offset(result[1]) == 0)
+        #expect(peek(result[2]) == 0 && offset(result[2]) == 0)
+    }
+
+    @Test func sidewaysMovementWhileFadingOutShowsTheOverlayAgain() throws {
+        let result = events([
+            frame(4), frame(4, y: 0.8), frame(4, y: 0.6),
+            // Under the restore distance: still faded, and not seeking.
+            frame(4, x: 0.51, y: 0.6),
+            // Past it: fully shown, and the sideways movement counts.
+            frame(4, x: 0.53, y: 0.6),
+            frame(4, x: 0.6, y: 0.6),
+            // Down again fades from here.
+            frame(4, x: 0.6, y: 0.5),
+            frame(0),
+        ])
+        try #require(result.count == 7)
+        #expect(close(peek(result[1]), 1.0 / 3))
+        #expect(close(peek(result[2]), 1.0 / 3) && offset(result[2]) == 0)
+        #expect(peek(result[3]) == 1 && close(offset(result[3]), 0.03))
+        #expect(peek(result[4]) == 1 && close(offset(result[4]), 0.1))
+        #expect(close(peek(result[5]), 1.0 / 3) && close(offset(result[5]), 0.1))
+        #expect(result.last == .peekReleased)
+    }
+
+    @Test func sidewaysMovementWhileFadingInSeeksWithoutShowingTheOverlay() {
+        let result = events([frame(4), frame(4, y: 0.6), frame(4, x: 0.6, y: 0.6)])
+        #expect(close(peek(result.last), 1.0 / 3) && close(offset(result.last), 0.1))
     }
 
     @Test func swipingBackDownUndoesPeekAndRestartsFromTurnaroundPoint() throws {
@@ -420,6 +451,13 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
         #expect(close(raise(result[3]), 0.07 / 0.15))
         #expect(raise(result[4]) == 1)
         #expect(result.allSatisfy { $0 == result[0] || peek($0) == 1 })
+    }
+
+    @Test func sidewaysMovementWhileRaisingKeepsTheRaise() throws {
+        let result = events([frame(4), frame(4, y: 0.6), frame(4, y: 0.8), frame(4, x: 0.7, y: 0.8)], thresholds: raising)
+        try #require(result.count == 3)
+        #expect(close(raise(result[1]), 1.0 / 3))
+        #expect(peek(result[2]) == 1 && close(raise(result[2]), 1.0 / 3) && close(offset(result[2]), 0.2))
     }
 
     @Test func mostlySidewaysFramesDoNotRaise() {

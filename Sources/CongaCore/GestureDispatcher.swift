@@ -21,8 +21,8 @@ public enum IndicatorUpdate: Equatable, Sendable {
 /// the window where it is.
 ///
 /// Swiping on up while the overlay can seek raises the selected workspace into the window
-/// switcher. While it rises the selection stays where it is. Once it is fully raised the
-/// outline moves to one of its windows, the focused one or else the first, sideways movement
+/// switcher. While it rises, sideways movement still seeks workspaces. Once a workspace with
+/// windows is fully raised, as soon as the outline reaches it, the outline moves to one of its windows, the focused one or else the first, sideways movement
 /// selects among them instead, and releasing focuses the selected window. Swiping down until
 /// the raise falls below `switcherExitRaise` returns to the workspaces, from the raised one.
 public final class GestureDispatcher {
@@ -124,15 +124,11 @@ public final class GestureDispatcher {
                 return
             }
             var seeker = seekers[device] ?? WorkspaceSeeker(acceleration: settings.workspaceAcceleration)
-            if raise > 0 {
-                // The selected workspace is rising: hold it, and seek on from it afterwards.
-                seeker.resume()
-            } else {
-                _ = seeker.select(offset: offset, timestamp: frame.timestamp, in: workspaces)
-            }
+            _ = seeker.select(offset: offset, timestamp: frame.timestamp, in: workspaces)
             seekers[device] = seeker
             let selected = seeker.selection(in: workspaces)
-            if raise >= 1, let selected {
+            // An empty workspace has no windows to switch between: it stays a workspace to seek past.
+            if raise >= 1, let selected, !selected.windows.isEmpty {
                 switchers[device] = Switcher(
                     workspace: selected.name,
                     start: selected.startingWindow,
@@ -181,7 +177,10 @@ public final class GestureDispatcher {
         guard var switcher = switchers[device], raise >= Self.switcherExitRaise,
               let workspace = workspaces.first(where: { $0.name == switcher.workspace })
         else {
-            switchers[device] = nil
+            if switchers.removeValue(forKey: device) != nil {
+                // Seek on from the raised workspace, not by the travel spent among its windows.
+                seekers[device]?.resume()
+            }
             return nil
         }
         let index = switcher.seeker.select(

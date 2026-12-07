@@ -167,8 +167,11 @@ final class WorkspaceOverlayWindow {
     /// workspace's square, sliding it there if it was around something else, or fading it in
     /// there if it was around nothing. Between moves it follows the raise as it changes.
     private func select(_ name: String?, animated: Bool) {
+        // Seeking while raised lowers one square and lifts the next: slide them as the
+        // outline slides.
+        let reselected = name != selected
         selected = name
-        layOutRaise()
+        layOutRaise(animated: animated && reselected && panel.isVisible)
         let target: Outlined? = if let selectedWindow, windowFrames[selectedWindow] != nil {
             .window(selectedWindow)
         } else {
@@ -232,9 +235,21 @@ final class WorkspaceOverlayWindow {
 
     /// Lifts the selected square as far as it is raised, lowers the rest, and fades the
     /// switcher's previews in with it, building them if the raised workspace has changed.
-    private func layOutRaise() {
-        for (name, view) in squareViews {
-            if let frame = squareFrames[name] { view.setFrameOrigin(raisedFrame(of: frame, name: name).origin) }
+    /// `animated` slides the squares that move, as the outline moves.
+    private func layOutRaise(animated: Bool = false) {
+        let moves = squareViews.compactMap { name, view -> (NSView, NSPoint)? in
+            guard let frame = squareFrames[name] else { return nil }
+            let origin = raisedFrame(of: frame, name: name).origin
+            return view.frame.origin == origin ? nil : (view, origin)
+        }
+        if animated && !moves.isEmpty {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Self.outlineMoveDuration
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                for (view, origin) in moves { view.animator().setFrameOrigin(origin) }
+            }
+        } else {
+            for (view, origin) in moves { view.setFrameOrigin(origin) }
         }
         let raised = raise > 0 ? selected : nil
         if raised != switcherWorkspace {

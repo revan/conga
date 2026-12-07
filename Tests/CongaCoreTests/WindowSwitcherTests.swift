@@ -92,21 +92,30 @@ private func window(_ id: Int, tracked: Bool = true) -> WorkspaceWindow {
         #expect(last(updates)?.window == 20)
     }
 
-    @Test func raisingHoldsTheWorkspaceSelection() {
+    @Test func seekingSidewaysWhileRisingSwitchesWorkspaceAndKeepsTheRaise() {
         let (dispatcher, runner, updates) = makeDispatcher()
         for x in [0.5, 0.6, 0.71] { dispatcher.handle(frame(4, x: x)) }
         #expect(last(updates)?.selected == "3")
         dispatcher.handle(frame(4, x: 0.71, y: 0.6))
-        #expect(last(updates)?.raise ?? 0 > 0)
-        dispatcher.handle(frame(4, x: 0.9, y: 0.6))
-        #expect(last(updates)?.selected == "3")
-        // Lowered again, seeking carries on from the raised workspace.
-        dispatcher.handle(frame(4, x: 0.9, y: 0.5))
-        #expect(last(updates)?.raise == 0 && last(updates)?.selected == "3")
-        dispatcher.handle(frame(4, x: 1.0, y: 0.5))
-        #expect(last(updates)?.selected == "4")
+        let raise = try? #require(last(updates)?.raise)
+        #expect(raise ?? 0 > 0 && raise ?? 1 < 1)
+        dispatcher.handle(frame(4, x: 0.82, y: 0.6))
+        #expect(last(updates)?.selected == "4" && last(updates)?.raise == raise)
         dispatcher.handle(frame(0))
         #expect(runner.commands == [WorkspaceOverview.switchCommand(to: "4")])
+    }
+
+    @Test func closingTheSwitcherSeeksOnFromTheRaisedWorkspace() {
+        let (dispatcher, runner, updates) = makeDispatcher()
+        swipeIntoSwitcher(dispatcher)
+        // Among the windows, then lowered out of the switcher.
+        dispatcher.handle(frame(4, x: 0.2, y: 0.75))
+        dispatcher.handle(frame(4, x: 0.2, y: 0.6))
+        #expect(last(updates)?.window == nil && last(updates)?.selected == "2")
+        dispatcher.handle(frame(4, x: 0.31, y: 0.6))
+        #expect(last(updates)?.selected == "3")
+        dispatcher.handle(frame(0))
+        #expect(runner.commands == [WorkspaceOverview.switchCommand(to: "3")])
     }
 
     @Test func anotherWorkspaceOpensOnItsFirstWindow() {
@@ -146,6 +155,18 @@ private func window(_ id: Int, tracked: Bool = true) -> WorkspaceWindow {
         #expect(last(updates)?.selected == "4")
         dispatcher.handle(frame(0))
         #expect(runner.commands == [WorkspaceOverview.switchCommand(to: "4")])
+    }
+
+    @Test func fullyRaisedOnAnEmptyWorkspaceSeeksWorkspacesAndOpensOnArrival() {
+        let (dispatcher, _, updates) = makeDispatcher()
+        for x in [0.5, 0.6, 0.81] { dispatcher.handle(frame(4, x: x)) }
+        dispatcher.handle(frame(4, x: 0.81, y: 0.71))
+        #expect(last(updates)?.selected == "4" && last(updates)?.raise == 1 && last(updates)?.window == nil)
+        // Back to 3, which has a window: the switcher opens on it.
+        dispatcher.handle(frame(4, x: 0.7, y: 0.71))
+        #expect(last(updates)?.selected == "3" && last(updates)?.window == 30)
+        dispatcher.handle(frame(4, x: 0.5, y: 0.71))
+        #expect(last(updates)?.selected == "3" && last(updates)?.window == 30)
     }
 
     @Test func cancellingForgetsTheSwitcher() {
