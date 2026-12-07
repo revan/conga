@@ -251,4 +251,8 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   icon has no Liquid Glass layers or dark and tinted variants.
 - The overlay uses `NSGlassEffectView` on macOS 26+ and falls back to `NSVisualEffectView`.
 
-No README, by request.
+The README is only a title, the logo and one sentence, by request; keep the details here.
+`docs/logo.png` is the app icon at 1024 pixels, taken from the bundle's `Conga.icns`; after
+changing `CongaIcon`, run `scripts/bundle.sh`, then
+`iconutil -c iconset -o build/logo.iconset build/Conga.app/Contents/Resources/Conga.icns`
+and copy `build/logo.iconset/icon_512x512@2x.png` over it.
