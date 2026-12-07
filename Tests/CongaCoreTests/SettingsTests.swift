@@ -15,7 +15,6 @@ import Testing
     @Test func defaults() {
         withStore { store in
             let settings = store.load()
-            #expect(settings.isEnabled)
             #expect(!settings.naturalScroll)
             #expect(settings.triggerFraction == 0.20)
             #expect(settings.indicatorStartFraction == 0.05)
@@ -28,7 +27,6 @@ import Testing
     @Test func roundTrip() {
         withStore { store in
             var settings = Settings()
-            settings.isEnabled = false
             settings.naturalScroll = true
             settings.triggerFraction = 0.4
             settings.indicatorStartFraction = 0.1

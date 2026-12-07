@@ -85,9 +85,7 @@ private struct SettingsView: View {
             HStack {
                 Spacer()
                 Button("Reset to Defaults") {
-                    var defaults = Settings()
-                    defaults.isEnabled = model.settings.isEnabled
-                    model.settings = defaults
+                    model.settings = Settings()
                 }
             }
         }

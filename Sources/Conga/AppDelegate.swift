@@ -33,7 +33,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var dispatcher: GestureDispatcher!
     private var settingsWindow: SettingsWindowController!
     private var statusItem: NSStatusItem!
-    private var enabledItem: NSMenuItem!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let settings = store.load()
@@ -47,15 +46,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Without it the fingers seeking along the overlay also scroll the window under it,
         // and no window can be carried.
         inputTap.start { [weak self] in self?.clicked($0) }
-        inputTap.watchesClicks = settings.isEnabled
+        inputTap.watchesClicks = true
 
         model = SettingsModel(settings: settings)
         model.onChange = { [weak self] settings in
             guard let self else { return }
             store.save(settings)
             dispatcher.settings = settings
-            inputTap.watchesClicks = settings.isEnabled
-            enabledItem.state = settings.isEnabled ? .on : .off
         }
         settingsWindow = SettingsWindowController(model: model)
 
@@ -328,8 +325,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(withTitle: "No trackpad found", action: nil, keyEquivalent: "")
             menu.addItem(.separator())
         }
-        enabledItem = menu.addItem(withTitle: "Enabled", action: #selector(toggleEnabled), keyEquivalent: "")
-        enabledItem.state = model.settings.isEnabled ? .on : .off
         menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Conga", action: #selector(NSApplication.terminate), keyEquivalent: "q")
@@ -337,10 +332,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item.target = self
         }
         statusItem.menu = menu
-    }
-
-    @objc private func toggleEnabled() {
-        model.settings.isEnabled.toggle()
     }
 
     @objc private func showSettings() {

@@ -199,8 +199,8 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   sees events, when a tap is disabled, and before neutralising a click. It then waits for the
   permission again. A click still down then is reported as released, since its mouse-up will
   never be seen, so a carried window is dropped where it is and the overlay closes. Taps are also removed when the app quits.
-- **Carrying a window.** `InputTap` watches the left button with a listen-only tap, enabled
-  whenever Conga is, which the window server never waits for; a third tap, which can drop and
+- **Carrying a window.** `InputTap` watches the left button with a listen-only tap, always
+  enabled, which the window server never waits for; a third tap, which can drop and
   move events, is enabled only while a click is neutralised. While a click is held, `GestureDispatcher.clickBegan` takes the touches down at
   that moment as the clicking finger and leaves them out of every frame until they lift, so
   four more fingers make an ordinary swipe. When those four come down the app picks the

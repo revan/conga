@@ -30,17 +30,7 @@ public final class GestureDispatcher {
     /// so that jitter at the top does not switch back and forth.
     public static let switcherExitRaise = 0.9
 
-    public var settings: Settings {
-        didSet {
-            if oldValue.isEnabled && !settings.isEnabled {
-                recognizers.removeAll()
-                seekers.removeAll()
-                switchers.removeAll()
-                carry = nil
-                onIndicatorUpdate?(.hide)
-            }
-        }
-    }
+    public var settings: Settings
 
     /// The workspaces the overlay chooses between, in the order they are displayed. Whoever
     /// shows them keeps this up to date.
@@ -94,7 +84,6 @@ public final class GestureDispatcher {
     }
 
     public func handle(_ frame: TouchFrame, device: Int = 0) {
-        guard settings.isEnabled else { return }
         lastFrames[device] = frame
         var frame = frame
         if let held = anchors[device] {
@@ -202,7 +191,6 @@ public final class GestureDispatcher {
 
     /// The left button went down. The touches down at the time are the clicking finger.
     public func clickBegan() {
-        guard settings.isEnabled else { return }
         click = .held
         for (device, frame) in lastFrames {
             let down = Set(frame.touches.filter { !$0.isPalm }.map(\.id))

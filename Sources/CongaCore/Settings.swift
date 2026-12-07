@@ -11,7 +11,6 @@ public struct Settings: Equatable, Sendable {
     /// seeking along it does not take most of the trackpad's width.
     public static let sidewaysTriggerScale = 0.5
 
-    public var isEnabled = true
     /// When set, the fingers push the content: moving them left moves the workspace overlay's
     /// selection right, and the reverse.
     public var naturalScroll = false
@@ -74,7 +73,6 @@ public struct Settings: Equatable, Sendable {
 
 public final class SettingsStore {
     private enum Key {
-        static let isEnabled = "isEnabled"
         static let naturalScroll = "naturalScroll"
         static let triggerFraction = "triggerFraction"
         static let indicatorStartFraction = "indicatorStartFraction"
@@ -91,7 +89,6 @@ public final class SettingsStore {
 
     public func load() -> Settings {
         var settings = Settings()
-        if let value = defaults.object(forKey: Key.isEnabled) as? Bool { settings.isEnabled = value }
         if let value = defaults.object(forKey: Key.naturalScroll) as? Bool { settings.naturalScroll = value }
         if let value = defaults.object(forKey: Key.triggerFraction) as? Double { settings.triggerFraction = value }
         if let value = defaults.object(forKey: Key.indicatorStartFraction) as? Double {
@@ -111,7 +108,6 @@ public final class SettingsStore {
 
     public func save(_ settings: Settings) {
         let settings = settings.normalized()
-        defaults.set(settings.isEnabled, forKey: Key.isEnabled)
         defaults.set(settings.naturalScroll, forKey: Key.naturalScroll)
         defaults.set(settings.triggerFraction, forKey: Key.triggerFraction)
         defaults.set(settings.indicatorStartFraction, forKey: Key.indicatorStartFraction)

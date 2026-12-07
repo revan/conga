@@ -137,25 +137,6 @@ private final class RecordingRunner: CommandRunning {
         #expect(updates().first == .showWorkspaces(progress: 1, selected: nil))
     }
 
-    @Test func disabledIgnoresGestures() {
-        var settings = Settings()
-        settings.isEnabled = false
-        let (dispatcher, runner, updates) = makeDispatcher(settings)
-        for f in [frame(4), frame(4, x: 0.8), frame(0)] { dispatcher.handle(f) }
-        #expect(runner.commands.isEmpty)
-        #expect(updates().isEmpty)
-    }
-
-    @Test func disablingMidGestureHidesIndicatorAndDropsGesture() {
-        let (dispatcher, runner, updates) = makeDispatcher()
-        dispatcher.handle(frame(4))
-        dispatcher.handle(frame(4, x: 0.8))
-        dispatcher.settings.isEnabled = false
-        dispatcher.handle(frame(0))
-        #expect(runner.commands.isEmpty)
-        #expect(updates().last == .hide)
-    }
-
     @Test func trackpadsAreTrackedIndependently() {
         let (dispatcher, runner, _) = makeDispatcher()
         dispatcher.workspaces = Self.workspaces
