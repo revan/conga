@@ -46,12 +46,14 @@ jobs:
 
       - name: Zip the app
         # ditto keeps the bundle's symlinks, extended attributes and signature intact.
-        run: ditto -c -k --keepParent build/Conga.app build/Conga.zip
+        run: ditto -c -k --keepParent build/Conga.app "build/Conga-${{ github.sha }}.zip"
 
-      - uses: actions/upload-artifact@v4
+      # Upload the zip as it is: archiving it again would wrap it in a second zip.
+      # The artifact takes the file's name.
+      - uses: actions/upload-artifact@v7
         with:
-          name: Conga-${{ github.sha }}
-          path: build/Conga.zip
+          path: build/Conga-${{ github.sha }}.zip
+          archive: false
           if-no-files-found: error
 
       - name: Remove signing keychain
