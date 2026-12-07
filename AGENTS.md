@@ -198,8 +198,9 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   as before while a sideways one stays open. While it rises the outlined workspace is held
   (`WorkspaceSeeker.resume` every frame), its square lifts 20% of its side, and larger
   previews of its windows fade in above the row, centred on it and shrunk to fit the screen.
-  They fade in over the distance the row fades in over on a swipe up (trigger minus indicator
-  start, `Settings.switcherOpacity`), usually well before the raise completes. A window with
+  They stay hidden for the first part of the raise and fade in over its last stretch, as long
+  as the row fades in over on a swipe up (trigger minus indicator start, capped at the raise;
+  `Settings.switcherOpacity`), becoming fully shown just as the raise completes. A window with
   no preview gets a glass card behind its name, as it has inside a square.
   At 1 the outline moves to the focused window (`Workspace.focusedWindow`, from
   `aerospace list-windows --focused`) on the focused workspace, or else the first, and

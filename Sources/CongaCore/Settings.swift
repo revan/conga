@@ -42,13 +42,14 @@ public struct Settings: Equatable, Sendable {
         )
     }
 
-    /// How shown the window switcher's previews are at `raise`. They fade in over the
-    /// distance the overlay takes to fade in on a swipe up, which is usually shorter than the
-    /// raise, and never longer, so they are fully shown well before the switcher opens.
+    /// How shown the window switcher's previews are at `raise`. They fade in over the last
+    /// stretch of the raise, as long as the overlay takes to fade in on a swipe up and never
+    /// longer than the raise, so they become fully shown just as the switcher opens.
     public func switcherOpacity(raise: Double) -> Double {
         let fade = min(triggerFraction - indicatorStartFraction, windowSwitcherFraction)
-        guard fade > 0 else { return raise > 0 ? 1 : 0 }
-        return min(max(raise * windowSwitcherFraction / fade, 0), 1)
+        guard fade > 0 else { return raise >= 1 ? 1 : 0 }
+        let start = 1 - fade / windowSwitcherFraction
+        return min(max((raise - start) / (1 - start), 0), 1)
     }
 
     /// A copy with the thresholds forced into range and the indicator start below the trigger.

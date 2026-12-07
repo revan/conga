@@ -47,15 +47,16 @@ import Testing
         #expect(settings.thresholds == GestureThresholds(lowerBound: 0.1, trigger: 0.3, sidewaysTrigger: 0.15, raise: 0.15))
     }
 
-    @Test func switcherPreviewsFadeInOverTheOverlaysFadeDistance() {
+    @Test func switcherPreviewsFadeInOverTheOverlaysFadeDistanceAtTheEndOfTheRaise() {
         var settings = Settings()
         settings.indicatorStartFraction = 0.02
         settings.triggerFraction = 0.10
         settings.windowSwitcherFraction = 0.16
-        // 0.08 of fade in a 0.16 raise: fully shown halfway up.
+        // 0.08 of fade in a 0.16 raise: hidden until halfway up, then fading in.
         #expect(settings.switcherOpacity(raise: 0) == 0)
-        #expect(settings.switcherOpacity(raise: 0.25) == 0.5)
-        #expect(settings.switcherOpacity(raise: 0.5) == 1)
+        #expect(settings.switcherOpacity(raise: 0.25) == 0)
+        #expect(settings.switcherOpacity(raise: 0.5) == 0)
+        #expect(settings.switcherOpacity(raise: 0.75) == 0.5)
         #expect(settings.switcherOpacity(raise: 1) == 1)
     }
 
@@ -64,6 +65,7 @@ import Testing
         settings.indicatorStartFraction = 0.05
         settings.triggerFraction = 0.60
         settings.windowSwitcherFraction = 0.10
+        #expect(settings.switcherOpacity(raise: 0) == 0)
         #expect(settings.switcherOpacity(raise: 0.5) == 0.5)
         #expect(settings.switcherOpacity(raise: 1) == 1)
     }
