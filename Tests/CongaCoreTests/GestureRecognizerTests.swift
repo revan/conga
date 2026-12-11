@@ -115,7 +115,9 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
     }
 
     @Test func swipingAgainAfterOvershootStartsFromTurnaroundPoint() throws {
-        let result = events([frame(4), frame(4, x: 0.6), frame(4, x: 0.3), frame(4, x: 0.4), frame(4, x: 0.55), frame(0)])
+        let result = events([
+            frame(4), frame(4, x: 0.6), frame(4, x: 0.3), frame(4, x: 0.4), frame(4, x: 0.55), frame(0),
+        ])
         try #require(result.count == 5)
         #expect(result[1] == .peek(fraction: 0, offset: 0))
         #expect(isPeek(result[2], 1.0 / 3, offset: 0))
@@ -172,7 +174,9 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
     }
 
     @Test func fingerReturningDuringLiftDoesNotStartNewGesture() {
-        let result = events([frame(4), frame(4, x: 0.6), frame(3, x: 0.6), frame(4, x: 0.6), frame(4, x: 0.9), frame(0)])
+        let result = events([
+            frame(4), frame(4, x: 0.6), frame(3, x: 0.6), frame(4, x: 0.6), frame(4, x: 0.9), frame(0),
+        ])
         #expect(result.count == 2 && result.last == .cancelled)
     }
 
@@ -264,7 +268,9 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
     }
 
     @Test func swipingBackDownUndoesPeekAndRestartsFromTurnaroundPoint() throws {
-        let result = events([frame(4), frame(4, y: 0.8), frame(4, y: 0.6), frame(4, y: 0.3), frame(4, y: 0.4), frame(4, y: 0.5)])
+        let result = events([
+            frame(4), frame(4, y: 0.8), frame(4, y: 0.6), frame(4, y: 0.3), frame(4, y: 0.4), frame(4, y: 0.5),
+        ])
         try #require(result.count == 5)
         #expect(result[0] == .peek(fraction: 1, offset: 0))
         #expect(peek(result[1])! < 1)
@@ -300,7 +306,9 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
     }
 
     @Test func verticalDriftAfterSidewaysSwipeIsIgnored() {
-        let result = events([frame(4), frame(4, x: 0.6), frame(4, x: 0.75, y: 0.95), frame(4, x: 0.75, y: 0.1), frame(0)])
+        let result = events([
+            frame(4), frame(4, x: 0.6), frame(4, x: 0.75, y: 0.95), frame(4, x: 0.75, y: 0.1), frame(0),
+        ])
         #expect(isPeek(result[0], 1.0 / 3, offset: 0))
         #expect(isPeek(result[1], 1, offset: 0.05))
         #expect(isPeek(result[2], 1, offset: 0.05))
@@ -318,7 +326,8 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
     @Test func palmRestingBeforeFingersLandDoesNotStopSwipeUp() {
         let palm = withLabelledPalm(frame(0))
         let result = events([
-            palm, withLabelledPalm(frame(4)), withLabelledPalm(frame(4, y: 0.8)), withLabelledPalm(frame(4, y: 0.9)), palm,
+            palm, withLabelledPalm(frame(4)), withLabelledPalm(frame(4, y: 0.8)), withLabelledPalm(frame(4, y: 0.9)),
+            palm,
             frame(0),
         ])
         #expect(result == [.peek(fraction: 1, offset: 0), .peek(fraction: 1, offset: 0), .peekReleased])
@@ -352,7 +361,10 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
         #expect(result.count == 4)
         #expect(result.first == .peek(fraction: 1, offset: 0))
         #expect(result.dropFirst().first == .peek(fraction: 1, offset: 0))
-        guard result.count == 4, case .peek(1, let moved, _) = result[2] else { Issue.record("\(result)"); return }
+        guard result.count == 4, case .peek(1, let moved, _) = result[2] else {
+            Issue.record("\(result)")
+            return
+        }
         #expect(abs(moved + 0.1) < 1e-9)
         #expect(result.last == .peekReleased)
     }
@@ -361,7 +373,9 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
         let fingers = frame(4, y: 0.8)
         let oneLifted = TouchFrame(touches: Array(fingers.touches.dropFirst()))
         let result = events([frame(4), fingers, withPalm(fingers), withPalm(oneLifted), fingers, frame(0)])
-        let still = result.dropLast().allSatisfy { if case .peek(1, let offset, _) = $0 { abs(offset) < 1e-9 } else { false } }
+        let still = result.dropLast().allSatisfy {
+            if case .peek(1, let offset, _) = $0 { abs(offset) < 1e-9 } else { false }
+        }
         #expect(result.count == 5 && still)
         #expect(result.last == .peekReleased)
     }
@@ -402,7 +416,8 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
         #expect(isPeek(sideways[0], 0.5, offset: 0))
         #expect(isPeek(sideways[1], 1, offset: 0.05))
         #expect(sideways.last == .peekReleased)
-        let seeking = events([frame(4), frame(4, x: 0.65), frame(4, x: 0.7), frame(4, x: 0.6), frame(0)], thresholds: custom)
+        let seeking = events(
+            [frame(4), frame(4, x: 0.65), frame(4, x: 0.7), frame(4, x: 0.6), frame(0)], thresholds: custom)
         #expect(seeking.count == 4)
         #expect(isPeek(seeking[1], 1, offset: 0.1))
         #expect(isPeek(seeking[2], 1, offset: 0))
@@ -419,7 +434,8 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
     }
 
     @Test func swipingUpPastTheTriggerRaisesTowardsTheWindowSwitcher() throws {
-        let result = events([frame(4), frame(4, y: 0.6), frame(4, y: 0.8), frame(4, y: 0.95), frame(4, y: 0.99)], thresholds: raising)
+        let result = events(
+            [frame(4), frame(4, y: 0.6), frame(4, y: 0.8), frame(4, y: 0.95), frame(4, y: 0.99)], thresholds: raising)
         try #require(result.count == 4)
         #expect(close(peek(result[0]), 1.0 / 3) && raise(result[0]) == 0)
         #expect(peek(result[1]) == 1 && close(raise(result[1]), 1.0 / 3))
@@ -429,7 +445,10 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
 
     @Test func swipingDownLowersTheRaiseThenFadesTheOverlay() throws {
         let result = events(
-            [frame(4), frame(4, y: 0.6), frame(4, y: 0.95), frame(4, y: 0.8), frame(4, y: 0.6), frame(4, y: 0.5), frame(0)],
+            [
+                frame(4), frame(4, y: 0.6), frame(4, y: 0.95), frame(4, y: 0.8), frame(4, y: 0.6), frame(4, y: 0.5),
+                frame(0),
+            ],
             thresholds: raising
         )
         try #require(result.count == 6)
@@ -442,7 +461,10 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
 
     @Test func swipingUpAfterTheSidewaysTriggerRaises() throws {
         let result = events(
-            [frame(4), frame(4, x: 0.6), frame(4, x: 0.75), frame(4, x: 0.75, y: 0.54), frame(4, x: 0.75, y: 0.62), frame(4, x: 0.75, y: 0.75)],
+            [
+                frame(4), frame(4, x: 0.6), frame(4, x: 0.75), frame(4, x: 0.75, y: 0.54), frame(4, x: 0.75, y: 0.62),
+                frame(4, x: 0.75, y: 0.75),
+            ],
             thresholds: raising
         )
         try #require(result.count == 5)
@@ -454,20 +476,25 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
     }
 
     @Test func sidewaysMovementWhileRaisingKeepsTheRaise() throws {
-        let result = events([frame(4), frame(4, y: 0.6), frame(4, y: 0.8), frame(4, x: 0.7, y: 0.8)], thresholds: raising)
+        let result = events(
+            [frame(4), frame(4, y: 0.6), frame(4, y: 0.8), frame(4, x: 0.7, y: 0.8)], thresholds: raising)
         try #require(result.count == 3)
         #expect(close(raise(result[1]), 1.0 / 3))
         #expect(peek(result[2]) == 1 && close(raise(result[2]), 1.0 / 3) && close(offset(result[2]), 0.2))
     }
 
     @Test func mostlySidewaysFramesDoNotRaise() {
-        let result = events([frame(4), frame(4, x: 0.6), frame(4, x: 0.75), frame(4, x: 0.9, y: 0.6)], thresholds: raising)
+        let result = events(
+            [frame(4), frame(4, x: 0.6), frame(4, x: 0.75), frame(4, x: 0.9, y: 0.6)], thresholds: raising)
         #expect(raise(result.last) == 0)
     }
 
     @Test func swipingDownAfterASidewaysSwipeStaysOpen() {
         let result = events(
-            [frame(4), frame(4, x: 0.6), frame(4, x: 0.75), frame(4, x: 0.75, y: 0.8), frame(4, x: 0.75, y: 0.2), frame(0)],
+            [
+                frame(4), frame(4, x: 0.6), frame(4, x: 0.75), frame(4, x: 0.75, y: 0.8), frame(4, x: 0.75, y: 0.2),
+                frame(0),
+            ],
             thresholds: raising
         )
         #expect(raise(result[2]) == 1)

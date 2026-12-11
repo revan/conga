@@ -34,9 +34,11 @@ import Testing
         filter.isBlocking = false
         let r3 = filter.dropsGesture(at: 0)
         #expect(!r3)
-        let dropped = drops(&filter, [
-            (changed, 0), (ended, 0), (0, momentumBegin), (0, momentumContinue),
-        ])
+        let dropped = drops(
+            &filter,
+            [
+                (changed, 0), (ended, 0), (0, momentumBegin), (0, momentumContinue),
+            ])
         #expect(dropped == [true, true, true, true])
         #expect(filter.isActive)
     }

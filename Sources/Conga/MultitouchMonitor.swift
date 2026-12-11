@@ -17,9 +17,10 @@ private let contactCallback: MTContactCallbackFunction = { device, touches, coun
             // BreakTouch is included so the final frame of a lifting finger still counts as down.
             guard (MTTouchStateMakeTouch...MTTouchStateBreakTouch).contains(Int(touch.state)) else { continue }
             let position = touch.normalized.position
-            result.append(Touch(
-                id: Int(touch.identifier), x: Double(position.x), y: Double(position.y), part: Int(touch.fingerID)
-            ))
+            result.append(
+                Touch(
+                    id: Int(touch.identifier), x: Double(position.x), y: Double(position.y), part: Int(touch.fingerID)
+                ))
         }
     }
     frameHandler?(Int(bitPattern: device), TouchFrame(timestamp: timestamp, touches: result))

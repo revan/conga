@@ -51,7 +51,8 @@ import Testing
         var settings = Settings()
         settings.triggerFraction = 0.3
         settings.indicatorStartFraction = 0.1
-        #expect(settings.thresholds == GestureThresholds(lowerBound: 0.1, trigger: 0.3, sidewaysTrigger: 0.15, raise: 0.15))
+        #expect(
+            settings.thresholds == GestureThresholds(lowerBound: 0.1, trigger: 0.3, sidewaysTrigger: 0.15, raise: 0.15))
     }
 
     @Test func switcherPreviewsFadeInOverTheOverlaysFadeDistanceAtTheEndOfTheRaise() {

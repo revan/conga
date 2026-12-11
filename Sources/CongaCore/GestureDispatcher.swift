@@ -107,9 +107,10 @@ public final class GestureDispatcher {
             let offset = settings.naturalScroll ? -offset : offset
             let carrying = carry?.device == device ? carry?.window : nil
             if let switched = seekInSwitcher(device: device, offset: offset, timestamp: frame.timestamp, raise: raise) {
-                onIndicatorUpdate?(.showWorkspaces(
-                    progress: fraction, selected: switched.workspace, raise: raise, selectedWindow: switched.window
-                ))
+                onIndicatorUpdate?(
+                    .showWorkspaces(
+                        progress: fraction, selected: switched.workspace, raise: raise, selectedWindow: switched.window
+                    ))
                 return
             }
             var seeker = seekers[device] ?? WorkspaceSeeker(acceleration: settings.workspaceAcceleration)
@@ -121,13 +122,16 @@ public final class GestureDispatcher {
                 switchers[device] = Switcher(
                     workspace: selected.name,
                     start: selected.startingWindow,
-                    seeker: RowSeeker(acceleration: settings.workspaceAcceleration, startingAt: offset, timestamp: frame.timestamp)
+                    seeker: RowSeeker(
+                        acceleration: settings.workspaceAcceleration, startingAt: offset, timestamp: frame.timestamp)
                 )
                 let window = selected.startingWindow.map { selected.windows[$0].id }
-                onIndicatorUpdate?(.showWorkspaces(progress: fraction, selected: selected.name, raise: raise, selectedWindow: window))
+                onIndicatorUpdate?(
+                    .showWorkspaces(progress: fraction, selected: selected.name, raise: raise, selectedWindow: window))
                 return
             }
-            onIndicatorUpdate?(.showWorkspaces(progress: fraction, selected: selected?.name, carrying: carrying, raise: raise))
+            onIndicatorUpdate?(
+                .showWorkspaces(progress: fraction, selected: selected?.name, carrying: carrying, raise: raise))
         case .peekReleased:
             if carry?.device == device {
                 // The overlay stays up until the click is released.
@@ -138,8 +142,8 @@ public final class GestureDispatcher {
             }
             onIndicatorUpdate?(.hide)
             if let switcher = switchers.removeValue(forKey: device),
-               let workspace = workspaces.first(where: { $0.name == switcher.workspace }),
-               let index = switcher.seeker.selection(count: workspace.windows.count, start: switcher.start)
+                let workspace = workspaces.first(where: { $0.name == switcher.workspace }),
+                let index = switcher.seeker.selection(count: workspace.windows.count, start: switcher.start)
             {
                 focus(workspace.windows[index])
             } else if let selected = seekers[device]?.selection(in: workspaces), !selected.isFocused {
@@ -164,7 +168,7 @@ public final class GestureDispatcher {
         device: Int, offset: Double, timestamp: Double, raise: Double
     ) -> (workspace: String, window: Int?)? {
         guard var switcher = switchers[device], raise >= Self.switcherExitRaise,
-              let workspace = workspaces.first(where: { $0.name == switcher.workspace })
+            let workspace = workspaces.first(where: { $0.name == switcher.workspace })
         else {
             if switchers.removeValue(forKey: device) != nil {
                 // Seek on from the raised workspace, not by the travel spent among its windows.
@@ -207,7 +211,7 @@ public final class GestureDispatcher {
         recognizers[carry.device]?.startsSeeking = false
         if carry.fingersLifted {
             if let selected = seekers[carry.device]?.selection(in: workspaces),
-               !selected.windows.contains(where: { $0.id == carry.window })
+                !selected.windows.contains(where: { $0.id == carry.window })
             {
                 runner.run(WorkspaceOverview.moveWindowCommand(carry.window, to: selected.name))
             }

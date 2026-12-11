@@ -31,7 +31,8 @@ enum HUDStyle {
 
     /// A glass square of side `size` with `content` filling it.
     static func makeBackground(containing content: NSView, size: CGFloat) -> NSView {
-        makeBackground(containing: content, size: NSSize(width: size, height: size), cornerRadius: cornerRadius * size / Self.size)
+        makeBackground(
+            containing: content, size: NSSize(width: size, height: size), cornerRadius: cornerRadius * size / Self.size)
     }
 
     /// A glass rectangle of `size` with `content` filling it.

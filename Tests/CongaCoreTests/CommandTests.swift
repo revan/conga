@@ -1,6 +1,6 @@
 import Foundation
-import os
 import Testing
+import os
 
 @testable import CongaCore
 
@@ -32,9 +32,10 @@ private final class RecordingRunner: CommandRunning {
         let (dispatcher, runner, updates) = makeDispatcher()
         dispatcher.workspaces = Self.workspaces
         for f in [frame(4), frame(4, x: 0.6), frame(4, x: 0.7), frame(4, x: 0.81), frame(0)] { dispatcher.handle(f) }
-        #expect(updates().map { if case .showWorkspaces(_, let selected, _, _, _) = $0 { selected } else { nil } } == [
-            "2", "3", "4", nil,
-        ])
+        #expect(
+            updates().map { if case .showWorkspaces(_, let selected, _, _, _) = $0 { selected } else { nil } } == [
+                "2", "3", "4", nil,
+            ])
         #expect(updates().last == .hide)
         #expect(runner.commands == ["aerospace workspace '4'"])
     }
@@ -62,9 +63,10 @@ private final class RecordingRunner: CommandRunning {
         dispatcher.workspaces = Self.workspaces
         for f in [frame(4), frame(4, y: 0.52), frame(4, y: 0.72), frame(0)] { dispatcher.handle(f) }
         #expect(runner.commands.isEmpty)
-        #expect(updates() == [
-            .showWorkspaces(progress: 1, selected: "2"), .hide,
-        ])
+        #expect(
+            updates() == [
+                .showWorkspaces(progress: 1, selected: "2"), .hide,
+            ])
     }
 
     @Test func movingSidewaysSeeksAndReleasingSwitches() {
@@ -73,10 +75,11 @@ private final class RecordingRunner: CommandRunning {
         for f in [frame(4), frame(4, y: 0.72), frame(4, x: 0.61, y: 0.72), frame(4, x: 0.71, y: 0.72), frame(0)] {
             dispatcher.handle(f)
         }
-        #expect(updates() == [
-            .showWorkspaces(progress: 1, selected: "2"), .showWorkspaces(progress: 1, selected: "3"),
-            .showWorkspaces(progress: 1, selected: "4"), .hide,
-        ])
+        #expect(
+            updates() == [
+                .showWorkspaces(progress: 1, selected: "2"), .showWorkspaces(progress: 1, selected: "3"),
+                .showWorkspaces(progress: 1, selected: "4"), .hide,
+            ])
         #expect(runner.commands == ["aerospace workspace '4'"])
     }
 
@@ -200,7 +203,9 @@ private final class RecordingRunner: CommandRunning {
         let status = await withCheckedContinuation { continuation in
             ShellCommandRunner(environment: [:]).lines(of: "echo one; printf 'two\\nthree'") { line in
                 lines.withLock { $0.append(line) }
-            } completion: { continuation.resume(returning: $0) }
+            } completion: {
+                continuation.resume(returning: $0)
+            }
         }
         #expect(status == 0)
         // The last line has no newline; it is complete when the output ends, which may be
@@ -242,7 +247,9 @@ private final class RecordingRunner: CommandRunning {
     }
 
     @Test func loginShellEnvironmentFallsBackWhenShellIsMissing() {
-        let environment = ShellCommandRunner.loginShellEnvironment(base: ["SHELL": "/nonexistent/shell", "PATH": "/usr/bin"])
+        let environment = ShellCommandRunner.loginShellEnvironment(base: [
+            "SHELL": "/nonexistent/shell", "PATH": "/usr/bin",
+        ])
         #expect(environment["PATH"] == "/opt/homebrew/bin:/usr/local/bin:/usr/bin")
     }
 

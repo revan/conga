@@ -26,27 +26,28 @@ enum CongaIcon {
         // Each arc runs from angle 0 to ±π, or around a shoulder; increasing angles turn
         // from +x towards +y, which is down here.
         func arc(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ start: CGFloat, _ end: CGFloat) {
-            path.addArc(center: CGPoint(x: x, y: y), radius: radius, startAngle: start, endAngle: end, clockwise: end < start)
+            path.addArc(
+                center: CGPoint(x: x, y: y), radius: radius, startAngle: start, endAngle: end, clockwise: end < start)
         }
         path.move(to: CGPoint(x: 3, y: 7.3))
         path.addLine(to: CGPoint(x: 9, y: 7.3))
-        arc(9, 10.3, 3, -.pi / 2, 0)            // right shoulder
+        arc(9, 10.3, 3, -.pi / 2, 0)  // right shoulder
         path.addLine(to: CGPoint(x: 12, y: 16.3))
-        arc(10.9, 16.3, 1.1, 0, .pi)             // right hand
+        arc(10.9, 16.3, 1.1, 0, .pi)  // right hand
         path.addLine(to: CGPoint(x: 9.8, y: 11.8))
-        arc(9.3, 11.8, 0.5, 0, -.pi)             // right armpit
+        arc(9.3, 11.8, 0.5, 0, -.pi)  // right armpit
         path.addLine(to: CGPoint(x: 8.8, y: 26.525))
-        arc(7.575, 26.525, 1.225, 0, .pi)        // right foot
+        arc(7.575, 26.525, 1.225, 0, .pi)  // right foot
         path.addLine(to: CGPoint(x: 6.35, y: 18.54))
-        arc(6, 18.54, 0.35, 0, -.pi)             // crotch
+        arc(6, 18.54, 0.35, 0, -.pi)  // crotch
         path.addLine(to: CGPoint(x: 5.65, y: 26.525))
-        arc(4.425, 26.525, 1.225, 0, .pi)        // left foot
+        arc(4.425, 26.525, 1.225, 0, .pi)  // left foot
         path.addLine(to: CGPoint(x: 3.2, y: 11.8))
-        arc(2.7, 11.8, 0.5, 0, -.pi)             // left armpit
+        arc(2.7, 11.8, 0.5, 0, -.pi)  // left armpit
         path.addLine(to: CGPoint(x: 2.2, y: 16.3))
-        arc(1.1, 16.3, 1.1, 0, .pi)              // left hand
+        arc(1.1, 16.3, 1.1, 0, .pi)  // left hand
         path.addLine(to: CGPoint(x: 0, y: 10.3))
-        arc(3, 10.3, 3, .pi, .pi * 3 / 2)        // left shoulder
+        arc(3, 10.3, 3, .pi, .pi * 3 / 2)  // left shoulder
         path.closeSubpath()
         return path
     }
@@ -95,11 +96,13 @@ enum CongaIcon {
     /// The app icon at `pixels` square: white figures on a coral rounded square, laid out
     /// on Apple's macOS icon grid (an 824 square inset 100 on a 1024 canvas).
     static func appIcon(pixels: Int) -> CGImage? {
-        guard let context = CGContext(
-            data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
+        guard
+            let context = CGContext(
+                data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )
+        else { return nil }
         let unit = CGFloat(pixels) / 1024
         context.translateBy(x: 0, y: CGFloat(pixels))
         context.scaleBy(x: 1, y: -1)
@@ -110,7 +113,8 @@ enum CongaIcon {
         let glyph = 600 * unit
         drawFigures(
             in: context,
-            rect: CGRect(x: (CGFloat(pixels) - glyph) / 2, y: (CGFloat(pixels) - glyph) / 2, width: glyph, height: glyph),
+            rect: CGRect(
+                x: (CGFloat(pixels) - glyph) / 2, y: (CGFloat(pixels) - glyph) / 2, width: glyph, height: glyph),
             color: CGColor(gray: 1, alpha: 1)
         )
         return context.makeImage()
@@ -123,8 +127,8 @@ enum CongaIcon {
             for scale in [1, 2] {
                 let name = "icon_\(points)x\(points)\(scale == 2 ? "@2x" : "").png"
                 guard let image = appIcon(pixels: points * scale),
-                      let destination = CGImageDestinationCreateWithURL(
-                          directory.appending(path: name) as CFURL, UTType.png.identifier as CFString, 1, nil)
+                    let destination = CGImageDestinationCreateWithURL(
+                        directory.appending(path: name) as CFURL, UTType.png.identifier as CFString, 1, nil)
                 else { throw CocoaError(.fileWriteUnknown) }
                 CGImageDestinationAddImage(destination, image, nil)
                 guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }

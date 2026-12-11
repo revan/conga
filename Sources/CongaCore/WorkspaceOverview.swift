@@ -32,7 +32,9 @@ public struct Workspace: Equatable, Sendable {
     /// The ID of the focused window, if it is one of `windows`.
     public var focusedWindow: Int?
 
-    public init(name: String, isFocused: Bool, windows: [WorkspaceWindow], monitor: Int? = nil, focusedWindow: Int? = nil) {
+    public init(
+        name: String, isFocused: Bool, windows: [WorkspaceWindow], monitor: Int? = nil, focusedWindow: Int? = nil
+    ) {
         self.name = name
         self.isFocused = isFocused
         self.windows = windows
@@ -132,7 +134,9 @@ public enum WorkspaceOverview {
     /// The workspace shown on each screen, by its index in `NSScreen.screens` counting from 1,
     /// from `visibleWorkspacesCommand`'s output, the monitor each workspace is on and each
     /// monitor's screen.
-    public static func visibleWorkspaces(_ output: String, monitors: [String: Int], screens: [Int: Int]) -> [Int: String] {
+    public static func visibleWorkspaces(_ output: String, monitors: [String: Int], screens: [Int: Int]) -> [Int:
+        String]
+    {
         var visible: [Int: String] = [:]
         for line in output.split(whereSeparator: \.isNewline) {
             let name = line.trimmingCharacters(in: .whitespaces)
@@ -168,7 +172,7 @@ public enum WorkspaceOverview {
         let tracked = Set(workspaces.flatMap(\.windows).map(\.id))
         for (window, screen) in untracked where !tracked.contains(window.id) {
             guard let screen, let name = visible[screen],
-                  let index = workspaces.firstIndex(where: { $0.name == name })
+                let index = workspaces.firstIndex(where: { $0.name == name })
             else { continue }
             var window = window
             window.isTracked = false
@@ -197,7 +201,7 @@ public enum WorkspaceOverview {
         hidingDuplicateEmpty: Bool = false
     ) -> [Workspace] {
         guard let entries = try? JSONDecoder().decode([Entry].self, from: windowsJSON),
-              !entries.isEmpty
+            !entries.isEmpty
         else { return [] }
 
         var windows: [String: [WorkspaceWindow]] = [:]
@@ -232,7 +236,8 @@ public enum WorkspaceOverview {
         } else {
             names.formUnion(empty)
         }
-        return names
+        return
+            names
             .map { Workspace(name: $0, isFocused: $0 == focused, windows: windows[$0] ?? [], monitor: monitors[$0]) }
             .sorted { rowOrder($0) < rowOrder($1) }
     }
@@ -269,9 +274,11 @@ extension WorkspaceOverview {
             windows[workspace.name] = workspace.windows
         }
         let focusedWindow = workspaces.lazy.compactMap(\.focusedWindow).first
-        return markFocusedWindow(focusedWindow, in: row(
-            windows: windows, focused: focused, monitors: monitors, hidingDuplicateEmpty: hidingDuplicateEmpty
-        ))
+        return markFocusedWindow(
+            focusedWindow,
+            in: row(
+                windows: windows, focused: focused, monitors: monitors, hidingDuplicateEmpty: hidingDuplicateEmpty
+            ))
     }
 }
 
@@ -435,12 +442,13 @@ public enum WorkspaceOverviewLayout {
     /// The indices of the workspaces that start a new monitor's group in the row, where the
     /// row leaves a gap. A workspace whose monitor is unknown starts no group.
     public static func monitorBreaks(in workspaces: [Workspace]) -> Set<Int> {
-        Set(workspaces.indices.dropFirst().filter { index in
-            guard let monitor = workspaces[index].monitor, let previous = workspaces[index - 1].monitor else {
-                return false
-            }
-            return monitor != previous
-        })
+        Set(
+            workspaces.indices.dropFirst().filter { index in
+                guard let monitor = workspaces[index].monitor, let previous = workspaces[index - 1].monitor else {
+                    return false
+                }
+                return monitor != previous
+            })
     }
 
     /// The side of each square: `preferred`, or less if `count` squares `spacing` apart, with
@@ -533,7 +541,8 @@ public enum WorkspaceOverviewLayout {
     public static func liftedFrame(_ size: CGSize, over square: CGRect, scale: Double, gap: Double) -> CGRect {
         let side = square.width * scale
         let fitted = aspectFit(size, in: CGRect(x: 0, y: 0, width: side, height: side))
-        return CGRect(x: square.midX - fitted.width / 2, y: square.maxY + gap, width: fitted.width, height: fitted.height)
+        return CGRect(
+            x: square.midX - fitted.width / 2, y: square.maxY + gap, width: fitted.width, height: fitted.height)
     }
 
     public static func aspectFit(_ size: CGSize, in cell: CGRect) -> CGRect {

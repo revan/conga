@@ -1,0 +1,21 @@
+# Run `pre-commit install` once to run these on every commit, or `pre-commit run --all-files`
+# to check everything. CI fails if running them changes any file.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: check-yaml
+
+  - repo: local
+    hooks:
+      # Pinned in the script, which builds it on first use; configured by .swift-format.
+      - id: swift-format
+        name: swift-format
+        entry: scripts/swift-format.sh format --in-place --parallel
+        language: system
+        types: [swift]
+        require_serial: true

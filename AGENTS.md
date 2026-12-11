@@ -15,6 +15,8 @@ a window carries that window instead: releasing the click moves it to the outlin
 ```sh
 swift build            # debug build
 scripts/test.sh        # unit tests (extra args are passed to `swift test`)
+pre-commit install     # once: format and check on every commit
+pre-commit run --all-files   # swift-format, whitespace, newlines, conflict markers, large files, YAML
 scripts/bundle.sh      # release build wrapped in build/Conga.app, signed (see Signing below)
 open build/Conga.app
 build/Conga.app/Contents/MacOS/Conga --preview-workspaces 1     # hold the workspace overlay fully shown
@@ -27,7 +29,14 @@ the Command Line Tools (no Xcode), where SwiftPM does not find the Swift Testing
 by itself. For the same reason there is no Xcode project and no XCTest; tests use Swift Testing.
 
 CI (`.github/workflows/test.yml`) runs `scripts/test.sh` on a `macos-26` runner for pushes to
-`main` and for pull requests. `.github/workflows/build.yml` runs `scripts/bundle.sh` on pushes
+`main` and for pull requests. A second job there runs `pre-commit run --all-files` and
+fails if it changes anything. Formatting is swift-format pinned to a release by
+`scripts/swift-format.sh`, which builds it into `build/tools/` on first use (a few minutes),
+not the toolchain's `swift format`, because the runner's Xcode can ship an older Swift than
+the machine committing; configured by `.swift-format` (4-space indent, 120 columns). The
+script builds only the executable: pre-commit's own Swift support builds every target, and
+swift-format's test support needs XCTest, which the Command Line Tools lack.
+`.github/workflows/build.yml` runs `scripts/bundle.sh` on pushes
 to `main` and uploads `Conga-<commit>.zip` as a workflow artifact, not wrapped in a second zip. It signs with the `Conga Development`
 certificate if the `CONGA_SIGN_CERT_P12` (base64 of a .p12 exported from Keychain Access) and
 `CONGA_SIGN_CERT_PASSWORD` secrets are set, and ad hoc otherwise. Either way the app is not

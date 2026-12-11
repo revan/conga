@@ -174,20 +174,24 @@ final class WorkspaceOverlayWindow {
         let reselected = name != selected
         selected = name
         layOutRaise(animated: animated && reselected && panel.isVisible)
-        let target: Outlined? = if let selectedWindow, windowFrames[selectedWindow] != nil {
-            .window(selectedWindow)
-        } else {
-            name.flatMap { squareFrames[$0] == nil ? nil : .workspace($0) }
-        }
+        let target: Outlined? =
+            if let selectedWindow, windowFrames[selectedWindow] != nil {
+                .window(selectedWindow)
+            } else {
+                name.flatMap { squareFrames[$0] == nil ? nil : .workspace($0) }
+            }
         let wasHidden = outline.isHidden
         let changed = outlined != target
         outlined = target
         outline.isHidden = target == nil
         lifted?.isHidden = target == nil
-        guard let target, let frame = outlineFrame(for: target), changed || frame != outlineTarget || !animated else { return }
+        guard let target, let frame = outlineFrame(for: target), changed || frame != outlineTarget || !animated else {
+            return
+        }
         outlineTarget = frame
         let liftedOrigin = name.flatMap { squareFrames[$0] }.map { square in
-            WorkspaceOverviewLayout.liftedFrame(liftedSize, over: square, scale: Self.liftedScale, gap: Self.liftedGap).origin
+            WorkspaceOverviewLayout.liftedFrame(liftedSize, over: square, scale: Self.liftedScale, gap: Self.liftedGap)
+                .origin
         }
 
         // Resolved here rather than once, so it follows the accent colour and appearance.
@@ -270,7 +274,7 @@ final class WorkspaceOverlayWindow {
         windowFrames = [:]
         switcherWorkspace = name
         guard let row, let name, let workspace = workspaces.first(where: { $0.name == name }),
-              !workspace.windows.isEmpty
+            !workspace.windows.isEmpty
         else { return }
 
         let sizes = workspace.windows.map { window in
@@ -301,9 +305,10 @@ final class WorkspaceOverlayWindow {
                 // A name alone, floating over whatever is behind, is hard to read: give it the
                 // glass the squares have, as it has in them.
                 tile.frame = container.bounds
-                container.addSubview(HUDStyle.makeBackground(
-                    containing: tile, size: frame.size, cornerRadius: Self.switcherCornerRadius
-                ))
+                container.addSubview(
+                    HUDStyle.makeBackground(
+                        containing: tile, size: frame.size, cornerRadius: Self.switcherCornerRadius
+                    ))
             } else {
                 container.addSubview(tile)
             }
@@ -341,7 +346,9 @@ final class WorkspaceOverlayWindow {
         switcherRoom = max(min(Self.switcherHeight, available), 0)
         switcherBottom = raisedTop + Self.switcherGap
         let liftedTop = base + size + Self.liftedGap + size * Self.liftedScale
-        let height = max(switcherBottom + switcherRoom + Self.switcherOutlineInset + Self.outlineWidth, carried == nil ? 0 : liftedTop)
+        let height = max(
+            switcherBottom + switcherRoom + Self.switcherOutlineInset + Self.outlineWidth,
+            carried == nil ? 0 : liftedTop)
         let row = NSView(frame: NSRect(x: 0, y: 0, width: screen.width, height: height))
         let left = (screen.width - width) / 2
         squareSize = size
@@ -392,7 +399,8 @@ final class WorkspaceOverlayWindow {
         let number = NSTextField(labelWithString: workspace.name)
         number.font = .systemFont(ofSize: 84 * scale, weight: .medium)
         number.sizeToFit()
-        number.setFrameOrigin(NSPoint(x: bounds.midX - number.frame.width / 2, y: bounds.midY - number.frame.height / 2))
+        number.setFrameOrigin(
+            NSPoint(x: bounds.midX - number.frame.width / 2, y: bounds.midY - number.frame.height / 2))
         if windows.isEmpty {
             number.textColor = workspace.isFocused ? .labelColor : .secondaryLabelColor
         } else {
@@ -410,7 +418,8 @@ final class WorkspaceOverlayWindow {
     /// The carried window's preview, or its name in a tile, with a shadow to lift it off the
     /// row. `select` puts it in place.
     private func makeLifted(_ window: WorkspaceWindow, squareSize: CGFloat) -> NSView {
-        let source = previews[window.id].map { CGSize(width: $0.width, height: $0.height) } ?? CGSize(width: 16, height: 10)
+        let source =
+            previews[window.id].map { CGSize(width: $0.width, height: $0.height) } ?? CGSize(width: 16, height: 10)
         let frame = WorkspaceOverviewLayout.liftedFrame(
             source, over: CGRect(x: 0, y: 0, width: squareSize, height: squareSize),
             scale: Self.liftedScale, gap: 0
@@ -444,7 +453,8 @@ final class WorkspaceOverlayWindow {
             view.imageScaling = .scaleAxesIndependently
             tile.addSubview(view)
             if let caption = makeCaption(window.displayName, width: tile.bounds.width, fontSize: fontSize),
-               caption.frame.height <= tile.bounds.height / 2 {
+                caption.frame.height <= tile.bounds.height / 2
+            {
                 tile.addSubview(caption)
             }
             return tile
@@ -488,7 +498,8 @@ final class WorkspaceOverlayWindow {
         shadow.shadowBlurRadius = 3
         shadow.shadowOffset = .zero
         name.shadow = shadow
-        name.frame = NSRect(x: padding, y: (frame.height - labelHeight) / 2, width: width - 2 * padding, height: labelHeight)
+        name.frame = NSRect(
+            x: padding, y: (frame.height - labelHeight) / 2, width: width - 2 * padding, height: labelHeight)
         caption.addSubview(name)
         return caption
     }

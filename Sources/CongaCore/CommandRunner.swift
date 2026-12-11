@@ -174,8 +174,8 @@ public struct ShellCommandRunner: CommandRunning, Sendable {
             return nil
         }
         guard read.wait(timeout: deadline) == .success,
-              process.terminationStatus == 0,
-              let data = output.withLock({ $0 })
+            process.terminationStatus == 0,
+            let data = output.withLock({ $0 })
         else { return nil }
         // Shell startup files may print their own output first; PATH is the last line.
         let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline)

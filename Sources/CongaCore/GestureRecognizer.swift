@@ -140,7 +140,8 @@ public struct GestureRecognizer: Sendable {
 
         case .tracking(let fingers, let startX, let startY, let lock, let lastTravel):
             let touches = frame.touches.filter { fingers.contains($0.id) }
-            if case .seeking(let originX, let lastX, _, let isUp, let shown, let drift) = lock, touches.count < fingers.count,
+            if case .seeking(let originX, let lastX, _, let isUp, let shown, let drift) = lock,
+                touches.count < fingers.count,
                 touches.count >= Self.minimumHeldFingers
             {
                 // A finger slid off the edge while seeking. Follow the rest, and count this
@@ -158,7 +159,9 @@ public struct GestureRecognizer: Sendable {
             }
             if touches.count < fingers.count {
                 state = count == 0 ? .idle : .ended
-                if case .seeking(_, _, _, let isUp, _, _) = lock, seekingFraction(of: lastTravel, isUp: isUp, thresholds: thresholds) > 0 {
+                if case .seeking(_, _, _, let isUp, _, _) = lock,
+                    seekingFraction(of: lastTravel, isUp: isUp, thresholds: thresholds) > 0
+                {
                     return .peekReleased
                 }
                 return .cancelled
@@ -180,7 +183,8 @@ public struct GestureRecognizer: Sendable {
                 }
                 state = .tracking(
                     fingers: fingers, startX: startX, startY: startY,
-                    lock: .seeking(originX: x, lastX: x, lastY: y, isUp: true, shown: dy >= thresholds.trigger, drift: 0),
+                    lock: .seeking(
+                        originX: x, lastX: x, lastY: y, isUp: true, shown: dy >= thresholds.trigger, drift: 0),
                     travel: dy
                 )
                 return seekingPeek(travel: dy, isUp: true, offset: 0, thresholds: thresholds)
@@ -241,8 +245,11 @@ public struct GestureRecognizer: Sendable {
                 state = .tracking(fingers: fingers, startX: startX, startY: startY, lock: nil, travel: travel)
                 return nil
             }
-            state = .tracking(fingers: fingers, startX: startX, startY: startY, lock: .sideways(sign: sign), travel: travel)
-            return .peek(fraction: fraction(of: travel, lowerBound: thresholds.lowerBound, trigger: thresholds.sidewaysTrigger), offset: 0)
+            state = .tracking(
+                fingers: fingers, startX: startX, startY: startY, lock: .sideways(sign: sign), travel: travel)
+            return .peek(
+                fraction: fraction(of: travel, lowerBound: thresholds.lowerBound, trigger: thresholds.sidewaysTrigger),
+                offset: 0)
 
         case .ended:
             if count == 0 {
@@ -271,7 +278,8 @@ public struct GestureRecognizer: Sendable {
         return fraction(of: travel, lowerBound: start, trigger: start + span)
     }
 
-    private func seekingPeek(travel: Double, isUp: Bool, offset: Double, thresholds: GestureThresholds) -> GestureEvent {
+    private func seekingPeek(travel: Double, isUp: Bool, offset: Double, thresholds: GestureThresholds) -> GestureEvent
+    {
         .peek(
             fraction: seekingFraction(of: travel, isUp: isUp, thresholds: thresholds),
             offset: offset,

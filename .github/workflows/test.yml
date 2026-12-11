@@ -20,3 +20,25 @@ jobs:
         run: swift --version
       - name: Run unit tests
         run: scripts/test.sh
+
+  pre-commit:
+    # macOS for a Swift toolchain to build the pinned swift-format with (scripts/swift-format.sh).
+    runs-on: macos-26
+    # Building swift-format takes a few minutes until it is cached.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pre-commit
+        run: pipx install pre-commit
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+      # The pinned swift-format, built by scripts/swift-format.sh on first use.
+      - uses: actions/cache@v4
+        with:
+          path: build/tools
+          key: swift-format-${{ runner.os }}-${{ hashFiles('scripts/swift-format.sh') }}
+      # Fails if any hook changes a file, and prints the change.
+      - name: Run pre-commit
+        run: pre-commit run --all-files --show-diff-on-failure

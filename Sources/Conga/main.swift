@@ -2,7 +2,8 @@ import AppKit
 
 // `scripts/bundle.sh` runs this to make the app icon, then exits.
 if let flag = CommandLine.arguments.firstIndex(of: "--write-iconset"),
-   CommandLine.arguments.indices.contains(flag + 1) {
+    CommandLine.arguments.indices.contains(flag + 1)
+{
     do {
         try CongaIcon.writeIconset(to: URL(filePath: CommandLine.arguments[flag + 1]))
         exit(0)

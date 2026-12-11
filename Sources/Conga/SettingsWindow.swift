@@ -50,7 +50,8 @@ private struct SettingsView: View {
                 thresholdSlider(
                     "Start fading in",
                     value: percent(\.indicatorStartFraction),
-                    range: Settings.minimumIndicatorStart * 100...(model.settings.triggerFraction - Settings.minimumSpan) * 100
+                    range: Settings.minimumIndicatorStart
+                        * 100...(model.settings.triggerFraction - Settings.minimumSpan) * 100
                 )
                 thresholdSlider(
                     "Open window switcher",
@@ -60,8 +61,10 @@ private struct SettingsView: View {
             } header: {
                 Text("Four-finger swipe distance")
             } footer: {
-                Text("A sideways swipe shows the overlay in \(Int((Settings.sidewaysTriggerScale * 100).rounded()))% of this distance. Swiping on up, after the overlay is shown, opens the window switcher.")
-                    .foregroundStyle(.secondary)
+                Text(
+                    "A sideways swipe shows the overlay in \(Int((Settings.sidewaysTriggerScale * 100).rounded()))% of this distance. Swiping on up, after the overlay is shown, opens the window switcher."
+                )
+                .foregroundStyle(.secondary)
             }
 
             Section("Workspace overlay") {
@@ -73,11 +76,13 @@ private struct SettingsView: View {
                             in: Settings.accelerationRange,
                             step: 0.5
                         )
-                        Text(model.settings.workspaceAcceleration == 0
-                            ? "Off"
-                            : model.settings.workspaceAcceleration.formatted(.number.precision(.fractionLength(1))))
-                            .monospacedDigit()
-                            .frame(width: 40, alignment: .trailing)
+                        Text(
+                            model.settings.workspaceAcceleration == 0
+                                ? "Off"
+                                : model.settings.workspaceAcceleration.formatted(.number.precision(.fractionLength(1)))
+                        )
+                        .monospacedDigit()
+                        .frame(width: 40, alignment: .trailing)
                     }
                 }
             }

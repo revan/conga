@@ -160,12 +160,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let ownPID = Int(getpid())
         for info in list {
             guard let dictionary = info[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: dictionary), bounds.contains(point),
-                  info[kCGWindowAlpha as String] as? Double != 0,
-                  info[kCGWindowOwnerPID as String] as? Int != ownPID
+                let bounds = CGRect(dictionaryRepresentation: dictionary), bounds.contains(point),
+                info[kCGWindowAlpha as String] as? Double != 0,
+                info[kCGWindowOwnerPID as String] as? Int != ownPID
             else { continue }
             // A menu, a panel or the like is over the window: nothing to carry.
-            guard info[kCGWindowLayer as String] as? Int == 0, let id = info[kCGWindowNumber as String] as? Int else { return nil }
+            guard info[kCGWindowLayer as String] as? Int == 0, let id = info[kCGWindowNumber as String] as? Int else {
+                return nil
+            }
             return (id, bounds)
         }
         return nil
@@ -249,7 +251,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     selected: focused?.name,
                     raise: previewRaise,
                     switcherOpacity: dispatcher.settings.switcherOpacity(raise: previewRaise),
-                    selectedWindow: previewRaise >= 1 ? focused.flatMap { w in w.startingWindow.map { w.windows[$0].id } } : nil
+                    selectedWindow: previewRaise >= 1
+                        ? focused.flatMap { w in w.startingWindow.map { w.windows[$0].id } } : nil
                 )
             }
 
@@ -324,8 +327,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func previewWorkspacesIfRequested() {
         let arguments = CommandLine.arguments
         guard let flag = arguments.firstIndex(of: "--preview-workspaces"),
-              arguments.indices.contains(flag + 1),
-              let progress = Double(arguments[flag + 1])
+            arguments.indices.contains(flag + 1),
+            let progress = Double(arguments[flag + 1])
         else { return }
         previewProgress = progress
         if let flag = arguments.firstIndex(of: "--preview-raise"), arguments.indices.contains(flag + 1) {

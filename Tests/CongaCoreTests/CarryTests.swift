@@ -25,7 +25,9 @@ private let window = 7
     }
 
     private static let workspaces = ["1", "2", "3", "4"].map {
-        Workspace(name: $0, isFocused: $0 == "2", windows: $0 == "2" ? [WorkspaceWindow(id: window, appName: "", title: "")] : [])
+        Workspace(
+            name: $0, isFocused: $0 == "2",
+            windows: $0 == "2" ? [WorkspaceWindow(id: window, appName: "", title: "")] : [])
     }
 
     /// A dispatcher with the click already held on `window`.
@@ -75,10 +77,11 @@ private let window = 7
         swipeToThree(dispatcher)
         let before = updates.values.count
         for f in [frame(4, x: 0.2), frame(4, x: 0.31), frame(0)] { dispatcher.handle(holding(f)) }
-        #expect(updates.values.dropFirst(before).map { $0 } == [
-            .showWorkspaces(progress: 1, selected: "3", carrying: window),
-            .showWorkspaces(progress: 1, selected: "4", carrying: window),
-        ])
+        #expect(
+            updates.values.dropFirst(before).map { $0 } == [
+                .showWorkspaces(progress: 1, selected: "3", carrying: window),
+                .showWorkspaces(progress: 1, selected: "4", carrying: window),
+            ])
         dispatcher.clickEnded()
         #expect(runner.commands == ["aerospace move-node-to-workspace --window-id 7 --focus-follows-window '4'"])
     }

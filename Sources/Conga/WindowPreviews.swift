@@ -8,8 +8,8 @@ enum WindowPreviews {
     /// Screen Recording permission that is all of them.
     static func capture(windowIDs: [Int], maxPixelSize: Int) async -> [Int: CGImage] {
         guard CGPreflightScreenCaptureAccess(),
-              // Not only on-screen windows: AeroSpace keeps hidden workspaces' windows off-screen.
-              let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+            // Not only on-screen windows: AeroSpace keeps hidden workspaces' windows off-screen.
+            let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
         else { return [:] }
 
         let wanted = Set(windowIDs)
@@ -25,7 +25,9 @@ enum WindowPreviews {
             configuration.ignoreShadowsSingleWindow = true
 
             let filter = SCContentFilter(desktopIndependentWindow: window)
-            if let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration) {
+            if let image = try? await SCScreenshotManager.captureImage(
+                contentFilter: filter, configuration: configuration)
+            {
                 if isBlank(image) {
                     NSLog("Conga: window %d captured blank; showing its name instead", window.windowID)
                 } else {
@@ -43,11 +45,13 @@ enum WindowPreviews {
     private static func isBlank(_ image: CGImage) -> Bool {
         var pixels = [UInt8](repeating: 0, count: sampleSide * sampleSide * 4)
         let drawn = pixels.withUnsafeMutableBytes { buffer in
-            guard let context = CGContext(
-                data: buffer.baseAddress, width: sampleSide, height: sampleSide, bitsPerComponent: 8,
-                bytesPerRow: sampleSide * 4, space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return false }
+            guard
+                let context = CGContext(
+                    data: buffer.baseAddress, width: sampleSide, height: sampleSide, bitsPerComponent: 8,
+                    bytesPerRow: sampleSide * 4, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                )
+            else { return false }
             context.interpolationQuality = .low
             context.draw(image, in: CGRect(x: 0, y: 0, width: sampleSide, height: sampleSide))
             return true

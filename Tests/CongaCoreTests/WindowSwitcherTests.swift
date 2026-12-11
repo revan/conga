@@ -21,7 +21,9 @@ private func window(_ id: Int, tracked: Bool = true) -> WorkspaceWindow {
     /// Workspace 2 is focused, with window 21 focused on it; 4 is empty.
     private static let workspaces = [
         Workspace(name: "1", isFocused: false, windows: [window(10), window(11)]),
-        Workspace(name: "2", isFocused: true, windows: [window(20), window(21), window(22, tracked: false)], focusedWindow: 21),
+        Workspace(
+            name: "2", isFocused: true, windows: [window(20), window(21), window(22, tracked: false)], focusedWindow: 21
+        ),
         Workspace(name: "3", isFocused: false, windows: [window(30)]),
         Workspace(name: "4", isFocused: false, windows: []),
     ]
@@ -183,7 +185,9 @@ private func window(_ id: Int, tracked: Bool = true) -> WorkspaceWindow {
 
 @Suite struct WindowSwitcherDataTests {
     @Test func startingWindowIsTheFocusedOneOrTheFirst() {
-        #expect(Workspace(name: "1", isFocused: true, windows: [window(1), window(2)], focusedWindow: 2).startingWindow == 1)
+        #expect(
+            Workspace(name: "1", isFocused: true, windows: [window(1), window(2)], focusedWindow: 2).startingWindow == 1
+        )
         #expect(Workspace(name: "1", isFocused: false, windows: [window(1), window(2)]).startingWindow == 0)
         #expect(Workspace(name: "1", isFocused: true, windows: [], focusedWindow: 2).startingWindow == nil)
     }
@@ -207,10 +211,12 @@ private func window(_ id: Int, tracked: Bool = true) -> WorkspaceWindow {
     }
 
     @Test func visibleWorkspacesAreKeyedByScreen() {
-        let screens = WorkspaceOverview.screens(inJSON: Data("""
-            [{"monitor-id": 1, "monitor-appkit-nsscreen-screens-id": 2},
-             {"monitor-id": 2, "monitor-appkit-nsscreen-screens-id": 1}]
-            """.utf8))
+        let screens = WorkspaceOverview.screens(
+            inJSON: Data(
+                """
+                [{"monitor-id": 1, "monitor-appkit-nsscreen-screens-id": 2},
+                 {"monitor-id": 2, "monitor-appkit-nsscreen-screens-id": 1}]
+                """.utf8))
         #expect(screens == [1: 2, 2: 1])
         let visible = WorkspaceOverview.visibleWorkspaces("3\n7\nB\n", monitors: ["3": 1, "7": 2], screens: screens)
         #expect(visible == [2: "3", 1: "7"])
@@ -236,7 +242,10 @@ private func window(_ id: Int, tracked: Bool = true) -> WorkspaceWindow {
             sizes: [CGSize(width: 200, height: 100), CGSize(width: 100, height: 100)],
             centerX: 500, bottom: 300, height: 100, minX: 0, width: 1000, spacing: 10
         )
-        #expect(frames == [CGRect(x: 345, y: 300, width: 200, height: 100), CGRect(x: 555, y: 300, width: 100, height: 100)])
+        #expect(
+            frames == [
+                CGRect(x: 345, y: 300, width: 200, height: 100), CGRect(x: 555, y: 300, width: 100, height: 100),
+            ])
     }
 
     @Test func switcherFramesShrinkToFitAndStayOnScreen() {
@@ -248,7 +257,8 @@ private func window(_ id: Int, tracked: Bool = true) -> WorkspaceWindow {
         #expect(shrunk.first?.minX == 0 && shrunk.last?.maxX == 220)
 
         let moved = WorkspaceOverviewLayout.switcherFrames(
-            sizes: [CGSize(width: 100, height: 100)], centerX: 20, bottom: 0, height: 100, minX: 0, width: 1000, spacing: 0
+            sizes: [CGSize(width: 100, height: 100)], centerX: 20, bottom: 0, height: 100, minX: 0, width: 1000,
+            spacing: 0
         )
         #expect(moved.first?.minX == 0)
     }

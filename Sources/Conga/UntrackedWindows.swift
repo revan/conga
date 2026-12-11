@@ -32,13 +32,13 @@ enum UntrackedWindows {
         let primaryTop = NSScreen.screens.first?.frame.maxY ?? 0
         let candidates: [(window: WorkspaceWindow, screen: Int?, pid: pid_t)] = list.compactMap { info in
             guard let id = info[kCGWindowNumber as String] as? Int, !tracked.contains(id),
-                  info[kCGWindowLayer as String] as? Int == 0,
-                  info[kCGWindowAlpha as String] as? Double != 0,
-                  info[kCGWindowOwnerPID as String] as? Int != ownPID,
-                  let dictionary = info[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: dictionary),
-                  bounds.width >= minimumSide, bounds.height >= minimumSide,
-                  let pid = (info[kCGWindowOwnerPID as String] as? Int).map({ pid_t($0) })
+                info[kCGWindowLayer as String] as? Int == 0,
+                info[kCGWindowAlpha as String] as? Double != 0,
+                info[kCGWindowOwnerPID as String] as? Int != ownPID,
+                let dictionary = info[kCGWindowBounds as String] as? NSDictionary,
+                let bounds = CGRect(dictionaryRepresentation: dictionary),
+                bounds.width >= minimumSide, bounds.height >= minimumSide,
+                let pid = (info[kCGWindowOwnerPID as String] as? Int).map({ pid_t($0) })
             else { return nil }
             // The window server's coordinates have their origin at the top left of the primary
             // screen; AppKit's at its bottom left.
@@ -76,11 +76,11 @@ enum UntrackedWindows {
         AXUIElementSetMessagingTimeout(app, messagingTimeout)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
-              let windows = value as? [AXUIElement],
-              let window = windows.first(where: { element in
-                  var windowID = CGWindowID(0)
-                  return _AXUIElementGetWindow(element, &windowID) == .success && Int(windowID) == id
-              })
+            let windows = value as? [AXUIElement],
+            let window = windows.first(where: { element in
+                var windowID = CGWindowID(0)
+                return _AXUIElementGetWindow(element, &windowID) == .success && Int(windowID) == id
+            })
         else {
             NSLog("Conga: could not find window %d through Accessibility; activating its app", id)
             NSRunningApplication(processIdentifier: pid)?.activate()
@@ -99,17 +99,18 @@ enum UntrackedWindows {
         AXUIElementSetMessagingTimeout(app, messagingTimeout)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
-              let windows = value as? [AXUIElement]
+            let windows = value as? [AXUIElement]
         else { return [] }
-        return Set(windows.compactMap { element in
-            var subrole: CFTypeRef?
-            AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subrole)
-            var windowID = CGWindowID(0)
-            guard subrole as? String != kAXUnknownSubrole,
-                  _AXUIElementGetWindow(element, &windowID) == .success
-            else { return nil }
-            return Int(windowID)
-        })
+        return Set(
+            windows.compactMap { element in
+                var subrole: CFTypeRef?
+                AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &subrole)
+                var windowID = CGWindowID(0)
+                guard subrole as? String != kAXUnknownSubrole,
+                    _AXUIElementGetWindow(element, &windowID) == .success
+                else { return nil }
+                return Int(windowID)
+            })
     }
 
     private static func owner(of id: Int) -> pid_t? {

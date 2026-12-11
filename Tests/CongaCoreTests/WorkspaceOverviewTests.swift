@@ -14,14 +14,16 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
 @Suite struct WorkspaceOverviewTests {
     @Test func groupsWindowsByWorkspaceInNumericOrder() {
         let data = json([
-            (1, "Ghostty", "fish", "10"), (2, "Safari", "Apple", "9"), (3, "Ghostty", "vim", "10"), (4, "Mail", "Inbox", "2"),
+            (1, "Ghostty", "fish", "10"), (2, "Safari", "Apple", "9"), (3, "Ghostty", "vim", "10"),
+            (4, "Mail", "Inbox", "2"),
         ])
         let workspaces = WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: "")
         #expect(workspaces.map(\.name) == ["2", "9", "10"])
-        #expect(workspaces[2].windows == [
-            WorkspaceWindow(id: 1, appName: "Ghostty", title: "fish"),
-            WorkspaceWindow(id: 3, appName: "Ghostty", title: "vim"),
-        ])
+        #expect(
+            workspaces[2].windows == [
+                WorkspaceWindow(id: 1, appName: "Ghostty", title: "fish"),
+                WorkspaceWindow(id: 3, appName: "Ghostty", title: "vim"),
+            ])
     }
 
     @Test func namedWorkspacesAreLeftOut() {
@@ -44,7 +46,8 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
     }
 
     @Test func parsesTheCLIsOutput() {
-        let data = Data("""
+        let data = Data(
+            """
             [
               {
                 "app-name" : "Ghostty",
@@ -54,11 +57,14 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
               }
             ]
             """.utf8)
-        #expect(WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: "4") == [
-            Workspace(name: "4", isFocused: true, windows: [
-                WorkspaceWindow(id: 19629, appName: "Ghostty", title: "~/repo/conga: fish"),
-            ]),
-        ])
+        #expect(
+            WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: "4") == [
+                Workspace(
+                    name: "4", isFocused: true,
+                    windows: [
+                        WorkspaceWindow(id: 19629, appName: "Ghostty", title: "~/repo/conga: fish")
+                    ])
+            ])
     }
 
     @Test func readsTheFocusedWorkspaceFromASubscriptionEvent() {
@@ -77,7 +83,8 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
     @Test func refocusAddsAndDropsEmptyWorkspacesAsParseWould() {
         let data = json([(1, "A", "a", "2"), (2, "B", "b", "5")])
         for (from, to) in [("3", "7"), ("3", "1"), ("2", "3"), ("3", "5"), ("3", "beeper"), ("beeper", "4")] {
-            let refocused = WorkspaceOverview.refocus(WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: from), on: to)
+            let refocused = WorkspaceOverview.refocus(
+                WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: from), on: to)
             #expect(refocused == WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: to), "\(from) → \(to)")
         }
         #expect(WorkspaceOverview.refocus([], on: "1") == [])
@@ -102,7 +109,9 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
                 on: to,
                 monitors: monitors
             )
-            #expect(refocused == WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: to, monitors: monitors), "\(from) → \(to)")
+            #expect(
+                refocused == WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: to, monitors: monitors),
+                "\(from) → \(to)")
         }
     }
 
@@ -118,7 +127,9 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
                 on: to,
                 monitors: monitors
             )
-            #expect(refocused == WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: to, monitors: monitors), "\(from) → \(to)")
+            #expect(
+                refocused == WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: to, monitors: monitors),
+                "\(from) → \(to)")
         }
     }
 
@@ -126,7 +137,8 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
         // A carry starts and ends with the cached list, before any refresh.
         let data = json([(1, "A", "a", "1"), (2, "B", "b", "3"), (3, "C", "c", "7")])
         let monitors = ["1": 1, "2": 1, "3": 1, "4": 1, "10": 2, "7": 2, "8": 2, "9": 2]
-        let hidden = WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: "1", monitors: monitors, hidingDuplicateEmpty: true)
+        let hidden = WorkspaceOverview.parse(
+            windowsJSON: data, focusedWorkspace: "1", monitors: monitors, hidingDuplicateEmpty: true)
         let all = WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: "1", monitors: monitors)
         #expect(WorkspaceOverview.refocus(hidden, on: "1", monitors: monitors) == all)
         #expect(WorkspaceOverview.refocus(all, on: "1", monitors: monitors, hidingDuplicateEmpty: true) == hidden)
@@ -135,14 +147,20 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
     @Test func hidingDuplicatesIncludesTheFirstEmptyWorkspaceOnEachMonitor() {
         let data = json([(1, "A", "a", "1"), (2, "B", "b", "3"), (3, "C", "c", "7")])
         let monitors = ["1": 1, "2": 1, "3": 1, "4": 1, "10": 2, "7": 2, "8": 2, "9": 2, "beeper": 2]
-        let workspaces = WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: "1", monitors: monitors, hidingDuplicateEmpty: true)
+        let workspaces = WorkspaceOverview.parse(
+            windowsJSON: data, focusedWorkspace: "1", monitors: monitors, hidingDuplicateEmpty: true)
         #expect(workspaces.map(\.name) == ["1", "2", "3", "7", "8"])
         #expect(workspaces[1] == Workspace(name: "2", isFocused: false, windows: [], monitor: 1))
-        let focusedEmpty = WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: "9", monitors: monitors, hidingDuplicateEmpty: true)
+        let focusedEmpty = WorkspaceOverview.parse(
+            windowsJSON: data, focusedWorkspace: "9", monitors: monitors, hidingDuplicateEmpty: true)
         #expect(focusedEmpty.map(\.name) == ["1", "2", "3", "7", "8", "9"])
-        let full = WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: "1", monitors: ["1": 1, "3": 1, "7": 2], hidingDuplicateEmpty: true)
+        let full = WorkspaceOverview.parse(
+            windowsJSON: data, focusedWorkspace: "1", monitors: ["1": 1, "3": 1, "7": 2], hidingDuplicateEmpty: true)
         #expect(full.map(\.name) == ["1", "3", "7"])
-        #expect(WorkspaceOverview.parse(windowsJSON: Data("[]".utf8), focusedWorkspace: "1", monitors: monitors, hidingDuplicateEmpty: true).isEmpty)
+        #expect(
+            WorkspaceOverview.parse(
+                windowsJSON: Data("[]".utf8), focusedWorkspace: "1", monitors: monitors, hidingDuplicateEmpty: true
+            ).isEmpty)
     }
 
     @Test func refocusHidingDuplicatesKeepsTheFirstEmptyWorkspaceOnEachMonitor() {
@@ -150,17 +168,23 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
         let monitors = ["1": 1, "2": 1, "3": 1, "7": 2, "8": 2, "9": 2]
         for (from, to) in [("1", "2"), ("2", "3"), ("3", "8"), ("9", "1"), ("2", "beeper")] {
             let refocused = WorkspaceOverview.refocus(
-                WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: from, monitors: monitors, hidingDuplicateEmpty: true),
+                WorkspaceOverview.parse(
+                    windowsJSON: data, focusedWorkspace: from, monitors: monitors, hidingDuplicateEmpty: true),
                 on: to,
                 monitors: monitors,
                 hidingDuplicateEmpty: true
             )
-            #expect(refocused == WorkspaceOverview.parse(windowsJSON: data, focusedWorkspace: to, monitors: monitors, hidingDuplicateEmpty: true), "\(from) → \(to)")
+            #expect(
+                refocused
+                    == WorkspaceOverview.parse(
+                        windowsJSON: data, focusedWorkspace: to, monitors: monitors, hidingDuplicateEmpty: true),
+                "\(from) → \(to)")
         }
     }
 
     @Test func readsMonitorsFromTheCLIsOutput() {
-        let data = Data("""
+        let data = Data(
+            """
             [
               { "monitor-id" : 1, "workspace" : "1" },
               { "monitor-id" : 2, "workspace" : "7" },
@@ -299,14 +323,16 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
         // Back one step at 0.1 widths a second.
         var selected = far
         for frame in 1...10 {
-            selected = seeker.select(offset: step - 0.01 * Double(frame), timestamp: 0.05 + 0.1 * Double(frame), in: workspaces)
+            selected = seeker.select(
+                offset: step - 0.01 * Double(frame), timestamp: 0.05 + 0.1 * Double(frame), in: workspaces)
         }
         #expect(selected?.name == "3")
     }
 
     @Test func gainIsCapped() {
         var seeker = WorkspaceSeeker(acceleration: 5)
-        let workspaces = row(longRow + ["10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"], focused: "1")
+        let workspaces = row(
+            longRow + ["10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"], focused: "1")
         // An absurd 50 widths a second for a tenth of the width.
         let selected = seek(&seeker, to: step, frames: 2, interval: 0.001, in: workspaces)
         #expect(Int(selected!.name)! <= 1 + Int(WorkspaceSeeker.maximumGain))
@@ -394,18 +420,22 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
 
     @Test func liftedFrameSitsCentredAboveTheSquare() {
         let square = CGRect(x: 100, y: 0, width: 200, height: 200)
-        #expect(WorkspaceOverviewLayout.liftedFrame(CGSize(width: 400, height: 200), over: square, scale: 0.8, gap: 10)
-            == CGRect(x: 120, y: 210, width: 160, height: 80))
-        #expect(WorkspaceOverviewLayout.liftedFrame(CGSize(width: 100, height: 400), over: square, scale: 0.8, gap: 10)
-            == CGRect(x: 180, y: 210, width: 40, height: 160))
+        #expect(
+            WorkspaceOverviewLayout.liftedFrame(CGSize(width: 400, height: 200), over: square, scale: 0.8, gap: 10)
+                == CGRect(x: 120, y: 210, width: 160, height: 80))
+        #expect(
+            WorkspaceOverviewLayout.liftedFrame(CGSize(width: 100, height: 400), over: square, scale: 0.8, gap: 10)
+                == CGRect(x: 180, y: 210, width: 40, height: 160))
     }
 
     @Test func aspectFitCentresInTheCell() {
         let cell = CGRect(x: 0, y: 0, width: 100, height: 100)
-        #expect(WorkspaceOverviewLayout.aspectFit(CGSize(width: 400, height: 200), in: cell)
-            == CGRect(x: 0, y: 25, width: 100, height: 50))
-        #expect(WorkspaceOverviewLayout.aspectFit(CGSize(width: 100, height: 400), in: cell)
-            == CGRect(x: 37.5, y: 0, width: 25, height: 100))
+        #expect(
+            WorkspaceOverviewLayout.aspectFit(CGSize(width: 400, height: 200), in: cell)
+                == CGRect(x: 0, y: 25, width: 100, height: 50))
+        #expect(
+            WorkspaceOverviewLayout.aspectFit(CGSize(width: 100, height: 400), in: cell)
+                == CGRect(x: 37.5, y: 0, width: 25, height: 100))
         #expect(WorkspaceOverviewLayout.aspectFit(.zero, in: cell) == cell)
     }
 }

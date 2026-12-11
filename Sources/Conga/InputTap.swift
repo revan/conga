@@ -251,10 +251,12 @@ final class InputTap: Sendable {
     /// Disables and invalidates the taps and stops their thread. Safe from any thread,
     /// including the taps' own.
     private func removeTaps() {
-        guard let taps = state.withLockUnchecked({ state -> Taps? in
-            defer { state.taps = nil }
-            return state.taps
-        }) else { return }
+        guard
+            let taps = state.withLockUnchecked({ state -> Taps? in
+                defer { state.taps = nil }
+                return state.taps
+            })
+        else { return }
         for port in taps.all {
             CGEvent.tapEnable(tap: port, enable: false)
             CFMachPortInvalidate(port)
@@ -288,11 +290,13 @@ final class InputTap: Sendable {
     /// if the permission has gone; checks at most every `trustCheckInterval` unless `now`.
     private func stillTrusted(now: Bool = false) -> Bool {
         let time = ProcessInfo.processInfo.systemUptime
-        let due = now || state.withLockUnchecked { state in
-            guard time - state.lastTrustCheck >= Self.trustCheckInterval else { return false }
-            state.lastTrustCheck = time
-            return true
-        }
+        let due =
+            now
+            || state.withLockUnchecked { state in
+                guard time - state.lastTrustCheck >= Self.trustCheckInterval else { return false }
+                state.lastTrustCheck = time
+                return true
+            }
         guard due, !AXIsProcessTrusted() else { return true }
         removeTapsForLostTrust()
         return false
@@ -312,7 +316,8 @@ final class InputTap: Sendable {
         state.withLockUnchecked { state in
             let isWanted = wanted(state)
             guard let tap = state.taps?[keyPath: port],
-                  let enable = state[keyPath: tapSwitch].disabled(wanted: isWanted) else { return }
+                let enable = state[keyPath: tapSwitch].disabled(wanted: isWanted)
+            else { return }
             NSLog("Conga: an event tap was disabled by the system (%d); enabling it again", type.rawValue)
             CGEvent.tapEnable(tap: tap, enable: enable)
         }
@@ -327,15 +332,16 @@ final class InputTap: Sendable {
         guard stillTrusted() else { return false }
         let time = ProcessInfo.processInfo.systemUptime
         return state.withLockUnchecked { state in
-            let drops = if type == .scrollWheel {
-                state.scrolls.dropsScroll(
-                    phase: Int(event.getIntegerValueField(.scrollWheelEventScrollPhase)),
-                    momentumPhase: Int(event.getIntegerValueField(.scrollWheelEventMomentumPhase)),
-                    at: time
-                )
-            } else {
-                state.scrolls.dropsGesture(at: time)
-            }
+            let drops =
+                if type == .scrollWheel {
+                    state.scrolls.dropsScroll(
+                        phase: Int(event.getIntegerValueField(.scrollWheelEventScrollPhase)),
+                        momentumPhase: Int(event.getIntegerValueField(.scrollWheelEventMomentumPhase)),
+                        at: time
+                    )
+                } else {
+                    state.scrolls.dropsGesture(at: time)
+                }
             Self.updateTapsEnabled(&state)
             return drops
         }
