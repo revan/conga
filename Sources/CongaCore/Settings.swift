@@ -6,7 +6,7 @@ public struct Settings: Equatable, Sendable {
     /// The indicator must start at least this far below the trigger.
     public static let minimumSpan = 0.01
     public static let accelerationRange = 0.0...5.0
-    public static let windowSwitcherRange = 0.05...0.40
+    public static let workspaceRowRange = 0.05...0.40
     /// A sideways swipe shows the overlay fully in this fraction of `triggerFraction`, so that
     /// seeking along it does not take most of the trackpad's width.
     public static let sidewaysTriggerScale = 0.5
@@ -23,9 +23,10 @@ public struct Settings: Equatable, Sendable {
     /// How much faster sideways movement moves the workspace overlay's selection further.
     /// 0 is one workspace per `WorkspaceSeeker.step` at any speed.
     public var workspaceAcceleration = 1.5
-    /// Fraction of trackpad height that swiping on up, once the workspace overlay is fully
-    /// shown, takes to raise it into the window switcher.
-    public var windowSwitcherFraction = 0.15
+    /// Fraction of trackpad height that swiping on up, once the window previews are fully
+    /// shown, takes to open the workspace row above them. Stored under its old name,
+    /// `windowSwitcherFraction`, from when the levels were the other way round.
+    public var workspaceRowFraction = 0.15
     /// When set, the workspace overlay shows only the lowest-numbered empty workspace on each
     /// monitor (and the focused one), not every empty numbered workspace. Never while a
     /// window is carried (see `hidesDuplicateEmptyWorkspaces(carrying:)`).
@@ -38,7 +39,7 @@ public struct Settings: Equatable, Sendable {
             lowerBound: indicatorStartFraction,
             trigger: triggerFraction,
             sidewaysTrigger: max(triggerFraction * Self.sidewaysTriggerScale, indicatorStartFraction),
-            raise: windowSwitcherFraction
+            raise: workspaceRowFraction
         )
     }
 
@@ -48,13 +49,13 @@ public struct Settings: Equatable, Sendable {
         hideDuplicateEmptyWorkspaces && !carrying
     }
 
-    /// How shown the window switcher's previews are at `raise`. They fade in over the last
-    /// stretch of the raise, as long as the overlay takes to fade in on a swipe up and never
-    /// longer than the raise, so they become fully shown just as the switcher opens.
-    public func switcherOpacity(raise: Double) -> Double {
-        let fade = min(triggerFraction - indicatorStartFraction, windowSwitcherFraction)
+    /// How shown the workspace row is at `raise`. It fades in over the last stretch of the
+    /// raise, as long as the overlay takes to fade in on a swipe up and never longer than the
+    /// raise, so it becomes fully shown just as the row opens.
+    public func rowOpacity(raise: Double) -> Double {
+        let fade = min(triggerFraction - indicatorStartFraction, workspaceRowFraction)
         guard fade > 0 else { return raise >= 1 ? 1 : 0 }
-        let start = 1 - fade / windowSwitcherFraction
+        let start = 1 - fade / workspaceRowFraction
         return min(max((raise - start) / (1 - start), 0), 1)
     }
 
@@ -70,9 +71,9 @@ public struct Settings: Equatable, Sendable {
             max(workspaceAcceleration, Self.accelerationRange.lowerBound),
             Self.accelerationRange.upperBound
         )
-        copy.windowSwitcherFraction = min(
-            max(windowSwitcherFraction, Self.windowSwitcherRange.lowerBound),
-            Self.windowSwitcherRange.upperBound
+        copy.workspaceRowFraction = min(
+            max(workspaceRowFraction, Self.workspaceRowRange.lowerBound),
+            Self.workspaceRowRange.upperBound
         )
         return copy
     }
@@ -84,7 +85,7 @@ public final class SettingsStore {
         static let triggerFraction = "triggerFraction"
         static let indicatorStartFraction = "indicatorStartFraction"
         static let workspaceAcceleration = "workspaceAcceleration"
-        static let windowSwitcherFraction = "windowSwitcherFraction"
+        static let workspaceRowFraction = "windowSwitcherFraction"
         static let hideDuplicateEmptyWorkspaces = "hideDuplicateEmptyWorkspaces"
     }
 
@@ -104,8 +105,8 @@ public final class SettingsStore {
         if let value = defaults.object(forKey: Key.workspaceAcceleration) as? Double {
             settings.workspaceAcceleration = value
         }
-        if let value = defaults.object(forKey: Key.windowSwitcherFraction) as? Double {
-            settings.windowSwitcherFraction = value
+        if let value = defaults.object(forKey: Key.workspaceRowFraction) as? Double {
+            settings.workspaceRowFraction = value
         }
         if let value = defaults.object(forKey: Key.hideDuplicateEmptyWorkspaces) as? Bool {
             settings.hideDuplicateEmptyWorkspaces = value
@@ -119,7 +120,7 @@ public final class SettingsStore {
         defaults.set(settings.triggerFraction, forKey: Key.triggerFraction)
         defaults.set(settings.indicatorStartFraction, forKey: Key.indicatorStartFraction)
         defaults.set(settings.workspaceAcceleration, forKey: Key.workspaceAcceleration)
-        defaults.set(settings.windowSwitcherFraction, forKey: Key.windowSwitcherFraction)
+        defaults.set(settings.workspaceRowFraction, forKey: Key.workspaceRowFraction)
         defaults.set(settings.hideDuplicateEmptyWorkspaces, forKey: Key.hideDuplicateEmptyWorkspaces)
     }
 }

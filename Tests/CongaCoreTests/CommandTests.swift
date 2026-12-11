@@ -28,16 +28,22 @@ private final class RecordingRunner: CommandRunning {
         Workspace(name: $0, isFocused: $0 == "2", windows: [])
     }
 
-    @Test func sidewaysSwipeOpensTheOverlayAndSeeksAlongIt() {
+    private func workspaces(_ updates: [IndicatorUpdate]) -> [String?] {
+        updates.compactMap { if case .show(_, let workspace, _, _, _) = $0 { workspace } else { nil } }
+    }
+
+    /// Four fingers swiping up until the workspace row is open.
+    private let intoRow = [frame(4), frame(4, y: 0.72), frame(4, y: 0.91)]
+
+    @Test func sidewaysSwipeOnAnEmptyWorkspaceShowsItAndRunsNothing() {
         let (dispatcher, runner, updates) = makeDispatcher()
         dispatcher.workspaces = Self.workspaces
-        for f in [frame(4), frame(4, x: 0.6), frame(4, x: 0.7), frame(4, x: 0.81), frame(0)] { dispatcher.handle(f) }
+        for f in [frame(4), frame(4, x: 0.6), frame(4, x: 0.81), frame(0)] { dispatcher.handle(f) }
+        #expect(workspaces(updates()) == ["2", "2"])
         #expect(
-            updates().map { if case .showWorkspaces(_, let selected, _, _, _) = $0 { selected } else { nil } } == [
-                "2", "3", "4", nil,
-            ])
+            updates().dropLast().allSatisfy { if case .show(_, _, .windows(nil), 0, nil) = $0 { true } else { false } })
         #expect(updates().last == .hide)
-        #expect(runner.commands == ["aerospace workspace '4'"])
+        #expect(runner.commands.isEmpty)
     }
 
     @Test func sidewaysSwipeReleasedBeforeTheOverlayIsFullyShownRunsNothing() {
@@ -53,33 +59,25 @@ private final class RecordingRunner: CommandRunning {
         settings.naturalScroll = true
         let (dispatcher, runner, _) = makeDispatcher(settings)
         dispatcher.workspaces = Self.workspaces
-        for f in [frame(4), frame(4, x: 0.29), frame(0)] { dispatcher.handle(f) }
-        for f in [frame(4), frame(4, y: 0.72), frame(4, x: 0.61, y: 0.72), frame(0)] { dispatcher.handle(f) }
+        for f in intoRow + [frame(4, x: 0.39, y: 0.91), frame(0)] { dispatcher.handle(f) }
+        for f in intoRow + [frame(4, x: 0.61, y: 0.91), frame(0)] { dispatcher.handle(f) }
         #expect(runner.commands == ["aerospace workspace '3'", "aerospace workspace '1'"])
     }
 
-    @Test func swipeUpSelectsFocusedWorkspaceAndReleasingRunsNothing() {
+    @Test func swipeUpShowsTheFocusedWorkspaceAndReleasingRunsNothing() {
         let (dispatcher, runner, updates) = makeDispatcher()
         dispatcher.workspaces = Self.workspaces
         for f in [frame(4), frame(4, y: 0.52), frame(4, y: 0.72), frame(0)] { dispatcher.handle(f) }
         #expect(runner.commands.isEmpty)
-        #expect(
-            updates() == [
-                .showWorkspaces(progress: 1, selected: "2"), .hide,
-            ])
+        #expect(updates() == [.show(progress: 1, workspace: "2", level: .windows(selected: nil)), .hide])
     }
 
-    @Test func movingSidewaysSeeksAndReleasingSwitches() {
+    @Test func seekingTheRowAndReleasingSwitches() {
         let (dispatcher, runner, updates) = makeDispatcher()
         dispatcher.workspaces = Self.workspaces
-        for f in [frame(4), frame(4, y: 0.72), frame(4, x: 0.61, y: 0.72), frame(4, x: 0.71, y: 0.72), frame(0)] {
-            dispatcher.handle(f)
-        }
-        #expect(
-            updates() == [
-                .showWorkspaces(progress: 1, selected: "2"), .showWorkspaces(progress: 1, selected: "3"),
-                .showWorkspaces(progress: 1, selected: "4"), .hide,
-            ])
+        for f in intoRow + [frame(4, x: 0.61, y: 0.91), frame(4, x: 0.71, y: 0.91), frame(0)] { dispatcher.handle(f) }
+        #expect(workspaces(updates()) == ["2", "2", "3", "4"])
+        #expect(updates().last == .hide)
         #expect(runner.commands == ["aerospace workspace '4'"])
     }
 
@@ -91,7 +89,7 @@ private final class RecordingRunner: CommandRunning {
             dispatcher.workspaces = ["1", "2", "3", "4", "5", "6"].map {
                 Workspace(name: $0, isFocused: $0 == "1", windows: [])
             }
-            let frames = [frame(4), frame(4, y: 0.72)] + (1...6).map { frame(4, x: 0.5 + 0.02 * Double($0), y: 0.72) }
+            let frames = intoRow + (1...6).map { frame(4, x: 0.5 + 0.02 * Double($0), y: 0.91) }
             for (index, f) in frames.enumerated() {
                 var f = f
                 f.timestamp = 0.01 * Double(index)
@@ -107,9 +105,7 @@ private final class RecordingRunner: CommandRunning {
     @Test func swipingBackDownAfterSeekingSwitchesNothing() {
         let (dispatcher, runner, updates) = makeDispatcher()
         dispatcher.workspaces = Self.workspaces
-        for f in [frame(4), frame(4, y: 0.72), frame(4, x: 0.61, y: 0.72), frame(4, x: 0.61, y: 0.52), frame(0)] {
-            dispatcher.handle(f)
-        }
+        for f in intoRow + [frame(4, x: 0.61, y: 0.91), frame(4, x: 0.61, y: 0.52), frame(0)] { dispatcher.handle(f) }
         #expect(runner.commands.isEmpty)
         #expect(updates().last == .hide)
     }
@@ -117,27 +113,28 @@ private final class RecordingRunner: CommandRunning {
     @Test func releaseUsesWorkspacesAsTheyAreNow() {
         let (dispatcher, runner, _) = makeDispatcher()
         dispatcher.workspaces = Self.workspaces
-        for f in [frame(4), frame(4, y: 0.72), frame(4, x: 0.61, y: 0.72)] { dispatcher.handle(f) }
+        for f in intoRow + [frame(4, x: 0.61, y: 0.91)] { dispatcher.handle(f) }
         // A refresh arrives mid-gesture: workspace 3 turns out to be the focused one.
         dispatcher.workspaces = ["1", "3", "5"].map { Workspace(name: $0, isFocused: $0 == "3", windows: []) }
         dispatcher.handle(frame(0))
         #expect(runner.commands == ["aerospace workspace '5'"])
     }
 
-    @Test func eachSwipeUpStartsFromTheFocusedWorkspace() {
+    @Test func eachSwipeStartsFromTheFocusedWorkspace() {
         let (dispatcher, runner, updates) = makeDispatcher()
         dispatcher.workspaces = Self.workspaces
-        for f in [frame(4), frame(4, y: 0.72), frame(4, x: 0.61, y: 0.72), frame(0)] { dispatcher.handle(f) }
-        for f in [frame(4), frame(4, y: 0.72), frame(0)] { dispatcher.handle(f) }
+        for f in intoRow + [frame(4, x: 0.61, y: 0.91), frame(0)] { dispatcher.handle(f) }
+        for f in intoRow + [frame(0)] { dispatcher.handle(f) }
         #expect(runner.commands == ["aerospace workspace '3'"])
-        #expect(updates().suffix(2) == [.showWorkspaces(progress: 1, selected: "2"), .hide])
+        #expect(
+            updates().suffix(2) == [.show(progress: 1, workspace: "2", level: .workspaces, raise: 1), .hide])
     }
 
-    @Test func swipeUpWithNoWorkspacesSelectsNothing() {
+    @Test func swipeWithNoWorkspacesSelectsNothing() {
         let (dispatcher, runner, updates) = makeDispatcher()
-        for f in [frame(4), frame(4, y: 0.72), frame(4, x: 0.8, y: 0.72), frame(0)] { dispatcher.handle(f) }
+        for f in intoRow + [frame(4, x: 0.8, y: 0.91), frame(0)] { dispatcher.handle(f) }
         #expect(runner.commands.isEmpty)
-        #expect(updates().first == .showWorkspaces(progress: 1, selected: nil))
+        #expect(updates().first == .show(progress: 1, workspace: nil, level: .windows(selected: nil)))
     }
 
     @Test func trackpadsAreTrackedIndependently() {
@@ -145,7 +142,9 @@ private final class RecordingRunner: CommandRunning {
         dispatcher.workspaces = Self.workspaces
         dispatcher.handle(frame(4), device: 1)
         dispatcher.handle(frame(2), device: 2)
-        dispatcher.handle(frame(4, x: 0.8), device: 1)
+        dispatcher.handle(frame(4, y: 0.72), device: 1)
+        dispatcher.handle(frame(4, y: 0.91), device: 1)
+        dispatcher.handle(frame(4, x: 0.71, y: 0.91), device: 1)
         dispatcher.handle(frame(0), device: 2)
         dispatcher.handle(frame(0), device: 1)
         #expect(runner.commands == ["aerospace workspace '4'"])

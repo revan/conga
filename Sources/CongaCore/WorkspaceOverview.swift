@@ -42,7 +42,7 @@ public struct Workspace: Equatable, Sendable {
         self.focusedWindow = focusedWindow
     }
 
-    /// Where the window switcher starts: the focused window, if this workspace has it, or
+    /// Where the outline starts among its windows: the focused window, if this workspace has it, or
     /// the first.
     public var startingWindow: Int? {
         guard !windows.isEmpty else { return nil }
@@ -395,10 +395,10 @@ public struct RowSeeker: Sendable {
     }
 }
 
-/// Picks a workspace from how far the fingers have moved sideways during one swipe up: the
-/// focused workspace to begin with, and one further along the row for every `step`, as
-/// `RowSeeker` describes. If the focused workspace is not in the row, nothing is selected
-/// until the fingers move.
+/// Picks a workspace from how far the fingers have moved sideways: the focused workspace to
+/// begin with, or the one named `from` while it is in the row, and one further along the row
+/// for every `step`, as `RowSeeker` describes. If the focused workspace is not in the row
+/// either, nothing is selected until the fingers move.
 public struct WorkspaceSeeker: Sendable {
     public static let step = RowSeeker.step
     public static let speedThreshold = RowSeeker.speedThreshold
@@ -406,6 +406,8 @@ public struct WorkspaceSeeker: Sendable {
     public static let smoothing = RowSeeker.smoothing
 
     private var row: RowSeeker
+    /// The workspace to start from, if not the focused one.
+    private var origin: String?
 
     public var acceleration: Double { row.acceleration }
 
@@ -413,10 +415,17 @@ public struct WorkspaceSeeker: Sendable {
         row = RowSeeker(acceleration: acceleration)
     }
 
+    /// A seeker that starts from the workspace named `from`, with the fingers at `offset` now,
+    /// so that only movement from here selects.
+    public init(acceleration: Double = 0, from name: String?, startingAt offset: Double, timestamp: Double = 0) {
+        row = RowSeeker(acceleration: acceleration, startingAt: offset, timestamp: timestamp)
+        origin = name
+    }
+
     /// Selects a workspace for fingers `offset` from where the swipe started, at `timestamp`
     /// seconds.
     public mutating func select(offset: Double, timestamp: Double = 0, in workspaces: [Workspace]) -> Workspace? {
-        row.select(offset: offset, timestamp: timestamp, count: workspaces.count, start: Self.start(in: workspaces))
+        row.select(offset: offset, timestamp: timestamp, count: workspaces.count, start: start(in: workspaces))
             .map { workspaces[$0] }
     }
 
@@ -427,11 +436,13 @@ public struct WorkspaceSeeker: Sendable {
 
     /// The workspace that the last offset selects among `workspaces`.
     public func selection(in workspaces: [Workspace]) -> Workspace? {
-        row.selection(count: workspaces.count, start: Self.start(in: workspaces)).map { workspaces[$0] }
+        row.selection(count: workspaces.count, start: start(in: workspaces)).map { workspaces[$0] }
     }
 
-    private static func start(in workspaces: [Workspace]) -> Int? {
-        workspaces.firstIndex(where: \.isFocused)
+    private func start(in workspaces: [Workspace]) -> Int? {
+        // A workspace that has gone since counts from the focused one, as if never named.
+        if let origin, let index = workspaces.firstIndex(where: { $0.name == origin }) { return index }
+        return workspaces.firstIndex(where: \.isFocused)
     }
 }
 
@@ -507,11 +518,11 @@ public enum WorkspaceOverviewLayout {
         }
     }
 
-    /// Where the window switcher's previews of `sizes` go: in one row, `spacing` apart, centred
+    /// Where the window previews of `sizes` go: in one row, `spacing` apart, centred
     /// on `centerX`, with their bottoms at `bottom`. Each is as tall as `height` allows, or all
     /// are scaled down together until the row fits in `width` around `centerX`'s screen,
     /// from `minX` to `minX + width`. A row that would run off an edge is moved in from it.
-    public static func switcherFrames(
+    public static func previewFrames(
         sizes: [CGSize],
         centerX: Double,
         bottom: Double,

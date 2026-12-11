@@ -1,14 +1,17 @@
 # Conga
 
-A macOS menu bar app for switching AeroSpace workspaces with a four-finger trackpad swipe.
-Swiping four fingers sideways or up fades in a glass row of squares, one per numbered AeroSpace
-workspace that has windows, each showing previews of its windows with the workspace number over them.
-The focused workspace is outlined; moving the fingers sideways moves the outline along the row,
-and lifting switches to the outlined workspace. A sideways swipe released before the row is
-fully shown, or swiped back, cancels. Swiping on up once the row is shown raises the outlined
-workspace into a window switcher: larger previews of its windows above the row, one of them
-outlined, picked by moving sideways, and focused on lifting. Swiping while a click is held on
-a window carries that window instead: releasing the click moves it to the outlined workspace.
+A macOS menu bar app for switching AeroSpace windows and workspaces with a four-finger
+trackpad swipe. Swiping four fingers sideways or up fades in large previews of the focused
+workspace's windows along the bottom of the screen, the focused window outlined; moving the
+fingers sideways moves the outline along them, and lifting focuses the outlined window. A
+sideways swipe released before the previews are fully shown, or swiped back, cancels.
+Swiping on up opens a glass row of squares above the previews, one per numbered AeroSpace
+workspace, each showing previews of its windows with the workspace number over them. The
+outline moves up to the focused workspace, moving sideways moves it along the row while the
+previews below show the outlined workspace's windows, and lifting switches to it;
+swiping back down drops the outline into those windows. Swiping while a click is held on a
+window carries that window instead: the row opens at once, and releasing the click moves the
+window to the outlined workspace.
 
 ## Commands
 
@@ -19,8 +22,8 @@ pre-commit install     # once: format and check on every commit
 pre-commit run --all-files   # swift-format, whitespace, newlines, conflict markers, large files, YAML
 scripts/bundle.sh      # release build wrapped in build/Conga.app, signed (see Signing below)
 open build/Conga.app
-build/Conga.app/Contents/MacOS/Conga --preview-workspaces 1     # hold the workspace overlay fully shown
-build/Conga.app/Contents/MacOS/Conga --preview-workspaces 1 --preview-raise 1   # with the window switcher open
+build/Conga.app/Contents/MacOS/Conga --preview-overlay 1     # hold the overlay fully shown, on the windows
+build/Conga.app/Contents/MacOS/Conga --preview-overlay 1 --preview-raise 1   # with the workspace row open
 build/Conga.app/Contents/MacOS/Conga --log-touches > build/touches.log   # record raw touches and clicks (quit the running app first)
 ```
 
@@ -55,15 +58,16 @@ until it is trusted) and `brew install --cask revan/tap/conga`.
 
 - `Sources/CongaCore` — all logic, no AppKit. Everything here is unit tested.
   - `GestureRecognizer` — touch frames → `.peek` (with how far it is raised) / `.peekReleased` / `.cancelled`.
-  - `GestureDispatcher` — one recognizer per trackpad; seeks, switches workspaces, opens the
-    window switcher and focuses windows, carries windows, emits overlay updates.
+  - `GestureDispatcher` — one recognizer per trackpad; moves the outline between the windows
+    and the workspace row, focuses windows, switches workspaces, carries windows, emits
+    overlay updates.
   - `Settings`, `SettingsStore` — values, clamping, `UserDefaults` persistence.
   - `ShellCommandRunner` — `/bin/sh -c`, fire and forget, `output(of:)` to read stdout, or
     `lines(of:)` to follow it line by line.
   - `ScrollFilter` — which scroll and gesture events to drop while the workspace overlay is open.
   - `ClickFilter` — which drags to drop, and when to move the mouse-up, for a carried window's click.
   - `WorkspaceOverview` — `aerospace` JSON → workspaces and their windows (plus untracked
-    ones), the overlay's geometry including the switcher's row, and `RowSeeker`, which turns
+    ones), the overlay's geometry including the window previews, and `RowSeeker`, which turns
     sideways travel into a selected item; `WorkspaceSeeker` applies it to workspaces.
 - `Sources/Conga` — the AppKit/SwiftUI shell: status item, settings window, the HUD panel
   (`WorkspaceOverlayWindow`, styled by `HUDStyle`), `WindowPreviews`, `UntrackedWindows`,
@@ -83,13 +87,13 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
 - **Coordinates are normalised.** Touch positions are 0...1 across the trackpad, so the
   thresholds in `Settings` are fractions of trackpad width (or height, for a swipe up), and
   the settings UI shows percent.
-- **Sideways swipes.** The overlay fades in between the indicator start distance
+- **Sideways swipes.** The overlay, on the windows, fades in between the indicator start distance
   (`Settings.indicatorStartFraction`) and half the trigger distance (`triggerFraction` ×
   `Settings.sidewaysTriggerScale`, never below the start), so seeking keeps most of the
   trackpad's width; the full trigger distance applies to a swipe up. Releasing before the trigger, or
   swiping back until it has faded out, cancels. Once past the trigger the overlay stays fully
   shown, all sideways movement from the trigger point seeks (swiping back moves the outline
-  back rather than fading), and lifting switches. After a gesture ends the recognizer ignores
+  back rather than fading), and lifting acts on the outline. After a gesture ends the recognizer ignores
   input until every finger has lifted.
 - **Natural scroll.** `Settings.naturalScroll` (off by default) reverses seeking: fingers
   moving left move the outline right. The recognizer always reports where the fingers went;
@@ -116,25 +120,25 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   fading in between the same start and trigger distances, as fractions of trackpad height.
   Fingers moving up are a swipe up whatever `naturalScroll` says. A swipe down cancels the
   gesture; once a sideways swipe is recognised, vertical movement is ignored until it passes
-  its trigger, after which it only raises the window switcher.
+  its trigger, after which it only raises the overlay towards the workspace row.
 - **A swipe up has no trigger distance.** Lifting anywhere past the indicator start distance,
-  that is, while the overlay is at all visible, switches to the outlined workspace
-  (`aerospace workspace <name>`, not configurable). Swiping back down until it has faded out
-  cancels. Nothing runs if the outline is still on the focused workspace. Once the swipe up is
+  that is, while the overlay is at all visible, acts on the outline (see **Two levels**).
+  Swiping back down until it has faded out cancels. Once the swipe up is
   recognised, a frame in which the fingers move more sideways than up or down does not change
   how far up the swipe is, so seeking with a hand that is not level does not fade the overlay;
   moving mostly down still does.
 - **Fading out is not seeking.** Once a swipe up has shown the overlay fully, swiping back
   down fades it out, and while it is fading sideways movement does not move the outline, so
-  the workspace never changes out of sight. Moving `GestureRecognizer.restoreDistance` (2% of
+  the selection never changes out of sight. Moving `GestureRecognizer.restoreDistance` (2% of
   trackpad width) sideways in frames that move more sideways than vertically shows it fully
   again, as if the fingers were at the trigger: seeking carries on, counting that movement so
   the first step takes no longer than usual, and swiping down fades it out anew. Sideways movement while a swipe up is still fading in seeks as usual.
 - **Seeking.** Once a swipe up is recognised, or a sideways swipe passes its trigger, every
-  tenth of the trackpad's width the fingers move sideways moves the outline one workspace, in
-  the direction of the fingers (reversed by `naturalScroll`). The row does not wrap; pushing past an end drags the starting point
-  along, like a swipe. If the focused workspace is not in the row (it has a name, not a
-  number), nothing is outlined until the fingers move.
+  tenth of the trackpad's width the fingers move sideways moves the outline one window, or one
+  workspace once the row is open, in the direction of the fingers (reversed by
+  `naturalScroll`). Neither wraps; pushing past an end drags the starting point along, like a
+  swipe. If the focused workspace is not in the row (it has a name, not a number), its windows
+  are not shown, and nothing is outlined in the row until the fingers move.
 - **Seeking accelerates.** Like the pointer, each frame's sideways movement is multiplied by
   `1 + Settings.workspaceAcceleration × speed`, the speed in trackpad widths per second above
   0.2, smoothed over about 40 ms and capped at 8×, so a slow movement still steps one workspace
@@ -161,7 +165,7 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   delay, and meanwhile opening the overlay empties the cached list, so no outline appears until the
   refresh says which workspace is focused, and then it fades in.
 - **Preview size.** Previews are captured at up to 800 pixels on the longer side, for the
-  window switcher; the squares scale them down.
+  large previews along the bottom; the squares scale them down.
 - **Previews need Screen Recording permission.** They come from ScreenCaptureKit
   (`CGWindowListCreateImage` is obsolete in the macOS 15 SDK). Without the permission, or for
   any window that fails to capture, the tile shows the window's title instead. A captured preview
@@ -221,37 +225,41 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   the swipe switches workspaces as usual. A neutralised click's drags are dropped, and its
   mouse-up is delivered outside the window (its screen's top-left corner, or far off-screen)
   so buttons and links cancel; the pointer is warped back if it followed. What an app does on
-  mouse-down still happens. While carried, the window's preview floats above the outlined
-  square, following it, and is left out of its own square. Lifting the four fingers keeps the overlay open; four put down
+  mouse-down still happens. A carry skips the windows level: the row is shown at once and
+  vertical travel is ignored. While carried, the window's preview floats above the outlined
+  square, following it, and is left out of its own square and of the previews below. Lifting the four fingers keeps the overlay open; four put down
   again seek at once (`GestureRecognizer.startsSeeking`) from the outline
   (`WorkspaceSeeker.resume`). Releasing the click after they lift runs
   `aerospace move-node-to-workspace --window-id <id> --focus-follows-window <name>`, unless
   the outline is on the window's own workspace; releasing it with the fingers down, or a
   sideways swipe cancelled before the trigger, leaves the window where it is.
-- **Window switcher.** While the overlay can seek, vertical travel keeps counting (only frames
-  that move more up or down than sideways, as for a swipe up) and is reported as `raise`, 0 to
-  1 over `Settings.windowSwitcherFraction` of trackpad height. Both directions leave the
-  indicator start distance of slack first, so overshooting the overlay does not start it: a
-  swipe up raises from the trigger plus that distance, a sideways swipe from that distance of
-  upward travel after its trigger. Swiping down lowers it, and below zero a swipe up fades
-  as before while a sideways one stays open. While it rises sideways movement still seeks
-  workspaces, leaving the raise where it is, and the squares lower and lift with the same
-  short slide as the outline; the outlined square lifts 20% of its side, and larger
-  previews of its windows fade in above the row, centred on it and shrunk to fit the screen.
-  They stay hidden for the first part of the raise and fade in over its last stretch, as long
-  as the row fades in over on a swipe up (trigger minus indicator start, capped at the raise;
-  `Settings.switcherOpacity`), becoming fully shown just as the raise completes. A window with
-  no preview gets a glass card behind its name, as it has inside a square.
-  At 1, on a workspace with windows (as soon as the outline reaches one, if already at 1), the
-  switcher opens: the outline moves to the focused window (`Workspace.focusedWindow`, from
-  `aerospace list-windows --focused`) on the focused workspace, or else the first, and
-  sideways movement seeks windows with a `RowSeeker` started at the current offset. It
-  closes again only below `GestureDispatcher.switcherExitRaise` (0.9), so jitter at the top
-  does not flip it, and seeking workspaces carries on from the raised one
-  (`WorkspaceSeeker.resume`). Lifting with it
-  open runs `aerospace focus --window-id <id>`, even for the focused window, since an
-  untracked one may be in front of it; lifting before it opens switches workspace as usual.
-  It is off while a window is carried.
+- **Two levels.** The overlay starts on the windows level: previews of the focused workspace's
+  windows in one row along the bottom, centred on the screen and shrunk to fit it, with the
+  focused window (`Workspace.focusedWindow`, from `aerospace list-windows --focused`), or else
+  the first, outlined. A window with no preview gets a glass card behind its name, as it has
+  inside a square; an empty workspace shows nothing there. Until the outline moves, a
+  refresh that names another focused window moves it there; once it has moved, it stays on the
+  same window by ID as the list changes. While the overlay can seek, vertical travel keeps
+  counting (only frames that move more up or down than sideways, as for a swipe up) and is
+  reported as `raise`, 0 to 1 over `Settings.workspaceRowFraction` of trackpad height (stored
+  under its old key, `windowSwitcherFraction`). Both directions leave the indicator start
+  distance of slack first, so overshooting the previews does not start it: a swipe up raises
+  from the trigger plus that distance, a sideways swipe from that distance of upward travel
+  after its trigger. Swiping down lowers it, and below zero a swipe up fades as before while a
+  sideways one stays open. While it rises sideways movement still seeks windows, leaving the
+  raise where it is. The row of squares, above the previews, fades in over the raise's last
+  stretch, as long as the overlay fades in over on a swipe up (trigger minus indicator start,
+  capped at the raise; `Settings.rowOpacity`), sliding up 16 points as it does. At 1 the row opens: the outline slides up to the square of the
+  workspace whose windows were shown, and sideways movement seeks workspaces with a
+  `WorkspaceSeeker` started there at the current offset; the previews crossfade to
+  each outlined workspace's windows. It closes again only below
+  `GestureDispatcher.rowExitRaise` (0.9), so jitter at the top does not flip it, and the
+  outline drops into the outlined workspace's windows, on its focused window or else the
+  first, seeking from there. Lifting on the row runs `aerospace workspace <name>` (not
+  configurable), unless the outline is on the focused workspace. Lifting on the windows level
+  runs `aerospace focus --window-id <id>`, which also switches workspace, unless the outline
+  is on the window it started on in the focused workspace, so a stray swipe up changes
+  nothing; on an empty workspace it switches to the workspace, if not focused.
 - **Untracked windows.** Some popups and dialogs are not managed by AeroSpace, so its CLI
   neither lists nor focuses them, and they can end up hidden behind windows it does manage.
   AeroSpace never parks them, so each refresh takes the on-screen layer-0 windows of other

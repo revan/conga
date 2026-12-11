@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var resubscribeDelay = AppDelegate.minimumResubscribeDelay
     private static let minimumResubscribeDelay: Duration = .seconds(5)
     private static let maximumResubscribeDelay: Duration = .seconds(300)
-    /// The progress `--preview-workspaces` asked to hold the overlay at.
+    /// The progress `--preview-overlay` asked to hold the overlay at.
     private var previewProgress: Double?
     /// The raise `--preview-raise` asked to hold the overlay at.
     private var previewRaise = 0.0
@@ -64,7 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         installStatusItem(foundTrackpad: foundTrackpad)
         installEditMenu()
-        previewWorkspacesIfRequested()
+        previewOverlayIfRequested()
         subscribeToFocus()
     }
 
@@ -75,7 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func apply(_ update: IndicatorUpdate) {
         switch update {
-        case .showWorkspaces(let progress, let selected, let carrying, let raise, let selectedWindow):
+        case .show(let progress, let workspace, let level, let raise, let carrying):
             if !isPeeking {
                 isPeeking = true
                 inputTap.isBlocking = true
@@ -89,11 +89,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             overlay.show(
                 progress: progress,
-                selected: selected,
-                carrying: carrying,
-                raise: raise,
-                switcherOpacity: dispatcher.settings.switcherOpacity(raise: raise),
-                selectedWindow: selectedWindow
+                workspace: workspace,
+                level: level,
+                rowOpacity: dispatcher.settings.rowOpacity(raise: raise),
+                carrying: carrying
             )
         case .hide:
             isPeeking = false
@@ -248,16 +247,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let focused = workspaces.first(where: \.isFocused)
                 overlay.show(
                     progress: previewProgress,
-                    selected: focused?.name,
-                    raise: previewRaise,
-                    switcherOpacity: dispatcher.settings.switcherOpacity(raise: previewRaise),
-                    selectedWindow: previewRaise >= 1
-                        ? focused.flatMap { w in w.startingWindow.map { w.windows[$0].id } } : nil
+                    workspace: focused?.name,
+                    level: previewRaise >= 1
+                        ? .workspaces
+                        : .windows(selected: focused.flatMap { w in w.startingWindow.map { w.windows[$0].id } }),
+                    rowOpacity: dispatcher.settings.rowOpacity(raise: previewRaise)
                 )
             }
 
             let ids = workspaces.flatMap(\.windows).map(\.id)
-            // Large enough for the window switcher, which shows them bigger than the squares do.
+            // Large enough for the previews along the bottom, which show them bigger than the squares do.
             let captured = await WindowPreviews.capture(windowIDs: ids, maxPixelSize: 800)
             guard generation == refreshGeneration else { return }
             previews = captured
@@ -321,12 +320,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = mainMenu
     }
 
-    /// `--preview-workspaces 1` holds the workspace overlay at that progress, for checking its
-    /// appearance without a hand on the trackpad. `--preview-raise 1` adds the window
-    /// switcher, raised that far, on the focused workspace.
-    private func previewWorkspacesIfRequested() {
+    /// `--preview-overlay 1` holds the overlay at that progress, on the focused workspace's
+    /// windows, for checking its appearance without a hand on the trackpad. `--preview-raise 1`
+    /// raises it that far towards the workspace row, which is open at 1.
+    private func previewOverlayIfRequested() {
         let arguments = CommandLine.arguments
-        guard let flag = arguments.firstIndex(of: "--preview-workspaces"),
+        guard let flag = arguments.firstIndex(of: "--preview-overlay"),
             arguments.indices.contains(flag + 1),
             let progress = Double(arguments[flag + 1])
         else { return }
@@ -334,7 +333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let flag = arguments.firstIndex(of: "--preview-raise"), arguments.indices.contains(flag + 1) {
             previewRaise = Double(arguments[flag + 1]) ?? 0
         }
-        apply(.showWorkspaces(progress: progress, selected: nil))
+        apply(.show(progress: progress, workspace: nil, level: .windows(selected: nil)))
     }
 
     private func installStatusItem(foundTrackpad: Bool) {

@@ -1,13 +1,14 @@
 import AppKit
 import CongaCore
 
-/// The row of workspace squares shown while swiping up or sideways. Its opacity follows
-/// gesture progress directly, and it fades out on release.
+/// The overlay shown while swiping: previews of one workspace's windows along the bottom,
+/// and above them a row of workspace squares. Its opacity follows gesture progress directly,
+/// and it fades out on release.
 ///
-/// Raising the selected workspace lifts its square by `raisedLift` of its side and fades in
-/// larger previews of its windows above the row, the window switcher, as fast as the caller's
-/// `switcherOpacity` says. The panel spans the
-/// screen's width and is tall enough for them from the start, so nothing moves as it opens.
+/// The row fades in, sliding up a little, as fast as the caller's `rowOpacity` says. Once the
+/// row is open the previews show the outlined workspace's windows, crossfading as the outline
+/// moves. The panel spans the screen's width
+/// and is tall enough for both from the start, so nothing moves as the row appears.
 @MainActor
 final class WorkspaceOverlayWindow {
     private static let spacing: CGFloat = 16
@@ -21,19 +22,20 @@ final class WorkspaceOverlayWindow {
     /// A carried window's preview fits in this fraction of a square, this far above the row.
     private static let liftedScale: CGFloat = 0.8
     private static let liftedGap: CGFloat = 12
-    /// How far a fully raised square rises, as a fraction of its side.
-    private static let raisedLift: CGFloat = 0.2
-    /// The window switcher's previews: their height when there is room, the gap between them
-    /// and above the raised square, and how far they slide up as they fade in.
-    private static let switcherHeight: CGFloat = 300
-    private static let switcherSpacing: CGFloat = 24
-    private static let switcherGap: CGFloat = 32
-    private static let switcherSlide: CGFloat = 16
-    private static let switcherCornerRadius: CGFloat = 10
+    /// The window previews: their height when there is room, the gap between them, and how
+    /// far they slide up as they fade in.
+    private static let previewHeight: CGFloat = 300
+    private static let previewSpacing: CGFloat = 24
+    private static let previewSlide: CGFloat = 16
+    private static let previewCornerRadius: CGFloat = 10
+    /// The gap between the previews and the row above them, and how far the row slides up as
+    /// it fades in.
+    private static let rowGap: CGFloat = 32
+    private static let rowSlide: CGFloat = 16
     /// How much of the blur behind a preview's caption shows; the rest lets the preview through.
     private static let captionBlurOpacity: CGFloat = 0.55
     /// Space between a selected preview and its outline.
-    private static let switcherOutlineInset: CGFloat = 6
+    private static let previewOutlineInset: CGFloat = 6
 
     /// What the outline is around.
     private enum Outlined: Equatable {
@@ -44,33 +46,31 @@ final class WorkspaceOverlayWindow {
     private let panel = HUDStyle.makePanel(size: NSSize(width: HUDStyle.size, height: HUDStyle.size))
     private let outline = NSView()
     private var workspaces: [Workspace] = []
-    /// Where each workspace's square is in the row, by name.
+    /// Where each workspace's square is, fully shown, by name.
     private var squareFrames: [String: NSRect] = [:]
-    private var squareViews: [String: NSView] = [:]
     private var squareSize: CGFloat = 0
-    private var selected: String?
-    /// How far the selected workspace is raised, and the window outlined in the switcher.
-    private var raise = 0.0
-    /// How shown the switcher's previews are, which can run ahead of the raise.
-    private var switcherOpacity = 0.0
-    private var selectedWindow: Int?
+    /// The workspace whose windows are previewed, which is outlined once the row is open.
+    private var workspace: String?
+    private var level = OverlayLevel.windows(selected: nil)
+    private var rowOpacity = 0.0
     private var outlined: Outlined?
     /// Where the outline was last sent, so that a frame that changes nothing leaves a slide
     /// under way alone.
     private var outlineTarget = NSRect.zero
-    /// The row's view, which the switcher's previews are added to.
+    /// The row of squares, which slides as it fades in.
     private var row: NSView?
-    /// The switcher's previews, for the workspace named `switcherWorkspace`, and where each
-    /// window's sits when fully shown.
-    private var switcherView: NSView?
-    private var switcherWorkspace: String?
+    /// The previews band, slid as a whole, and inside it the previews of the
+    /// workspace named `previewsWorkspace`, with where each window's sits in the band.
+    private var previewsBand: NSView?
+    private var previewsContent: NSView?
+    private var previewsWorkspace: String?
     private var windowFrames: [Int: NSRect] = [:]
-    /// The bottom of the switcher's previews when fully raised, and the room they have.
-    private var switcherBottom: CGFloat = 0
-    private var switcherRoom: CGFloat = 0
+    /// The bottom of the previews and the room they have.
+    private var previewsBottom: CGFloat = 0
+    private var previewsRoom: CGFloat = 0
     private var previews: [Int: CGImage] = [:]
     /// The window being carried to another workspace, shown above the outline instead of
-    /// in its square.
+    /// in its square or among the previews.
     private var carrying: Int?
     /// The carried window's preview, and the size it is fitted to, while there is one.
     private var lifted: NSView?
@@ -87,31 +87,29 @@ final class WorkspaceOverlayWindow {
         outline.layer?.cornerCurve = .continuous
     }
 
-    /// `selected` names the workspace to outline, if any; `carrying` is the window being
-    /// carried, if any. `raise` lifts the selected workspace into the window switcher, whose
-    /// previews are shown as far as `switcherOpacity` says, and where `selectedWindow`, if
-    /// any, is outlined instead.
+    /// `workspace` names the workspace whose windows are previewed, outlined at `level`;
+    /// `rowOpacity` is how shown the row is. `carrying` is the window being carried, if any.
     func show(
         progress: Double,
-        selected: String?,
-        carrying: Int? = nil,
-        raise: Double = 0,
-        switcherOpacity: Double = 0,
-        selectedWindow: Int? = nil
+        workspace: String?,
+        level: OverlayLevel,
+        rowOpacity: Double = 0,
+        carrying: Int? = nil
     ) {
-        // Changes to the outline animate only once the overlay is up; it appears in place.
+        // Changes animate only once the overlay is up; it appears in place.
         let wasShown = self.progress > 0 && panel.isVisible
         self.progress = min(max(progress, 0), 1)
-        self.raise = min(max(raise, 0), 1)
-        self.switcherOpacity = min(max(switcherOpacity, 0), 1)
-        self.selectedWindow = selectedWindow
+        self.rowOpacity = min(max(rowOpacity, 0), 1)
+        self.level = level
         if carrying != self.carrying {
             self.carrying = carrying
             needsRebuild = true
         }
+        let reselected = workspace != self.workspace
+        self.workspace = workspace
         generation += 1
         refresh()
-        select(selected, animated: wasShown)
+        layOut(animated: wasShown, crossfade: wasShown && reselected)
     }
 
     /// Replaces what the overlay shows, including while it is on screen.
@@ -120,6 +118,7 @@ final class WorkspaceOverlayWindow {
         self.previews = previews
         needsRebuild = true
         refresh()
+        layOut(animated: false, crossfade: false)
     }
 
     func hide() {
@@ -130,11 +129,10 @@ final class WorkspaceOverlayWindow {
             needsRebuild = true
         }
         // Forget it, so the next gesture does not briefly outline where this one ended.
-        selected = nil
+        workspace = nil
         outlined = nil
-        selectedWindow = nil
-        raise = 0
-        switcherOpacity = 0
+        level = .windows(selected: nil)
+        rowOpacity = 0
         guard panel.isVisible else { return }
         generation += 1
         let generation = generation
@@ -157,7 +155,6 @@ final class WorkspaceOverlayWindow {
         }
         if needsRebuild || !panel.isVisible {
             rebuild()
-            select(selected, animated: false)
         }
         if !panel.isVisible {
             panel.orderFrontRegardless()
@@ -165,38 +162,49 @@ final class WorkspaceOverlayWindow {
         panel.alphaValue = progress
     }
 
-    /// Puts the outline around the selected window in the switcher, or else the selected
-    /// workspace's square, sliding it there if it was around something else, or fading it in
-    /// there if it was around nothing. Between moves it follows the raise as it changes.
-    private func select(_ name: String?, animated: Bool) {
-        // Seeking while raised lowers one square and lifts the next: slide them as the
-        // outline slides.
-        let reselected = name != selected
-        selected = name
-        layOutRaise(animated: animated && reselected && panel.isVisible)
+    /// Places the row and the previews for the current progress and row opacity, rebuilds
+    /// the previews if the workspace has changed, crossfading if `crossfade`, and puts the
+    /// outline in place, sliding it if `animated`.
+    private func layOut(animated: Bool, crossfade: Bool) {
+        guard progress > 0, panel.isVisible, let row, let previewsBand else { return }
+        row.alphaValue = rowOpacity
+        row.setFrameOrigin(NSPoint(x: 0, y: -(1 - rowOpacity) * Self.rowSlide))
+        previewsBand.setFrameOrigin(NSPoint(x: 0, y: -(1 - progress) * Self.previewSlide))
+        if workspace != previewsWorkspace {
+            buildPreviews(for: workspace, animated: crossfade)
+        }
+        placeOutline(animated: animated)
+    }
+
+    /// Puts the outline around the selected window, or the outlined workspace's square once
+    /// the row is open, sliding it there if it was around something else, or fading it in
+    /// there if it was around nothing. Between moves it follows the row and the previews as
+    /// they slide.
+    private func placeOutline(animated: Bool) {
         let target: Outlined? =
-            if let selectedWindow, windowFrames[selectedWindow] != nil {
-                .window(selectedWindow)
-            } else {
-                name.flatMap { squareFrames[$0] == nil ? nil : .workspace($0) }
+            switch level {
+            case .windows(let selected?) where windowFrames[selected] != nil: .window(selected)
+            case .windows: nil
+            case .workspaces: workspace.flatMap { squareFrames[$0] == nil ? nil : .workspace($0) }
             }
         let wasHidden = outline.isHidden
         let changed = outlined != target
         outlined = target
         outline.isHidden = target == nil
         lifted?.isHidden = target == nil
-        guard let target, let frame = outlineFrame(for: target), changed || frame != outlineTarget || !animated else {
-            return
-        }
+        guard let target, let frame = outlineFrame(for: target), changed || frame != outlineTarget else { return }
         outlineTarget = frame
-        let liftedOrigin = name.flatMap { squareFrames[$0] }.map { square in
-            WorkspaceOverviewLayout.liftedFrame(liftedSize, over: square, scale: Self.liftedScale, gap: Self.liftedGap)
-                .origin
+        let liftedOrigin = workspace.flatMap { squareFrames[$0] }.map { square in
+            WorkspaceOverviewLayout.liftedFrame(
+                liftedSize, over: slid(square), scale: Self.liftedScale, gap: Self.liftedGap
+            ).origin
         }
 
         // Resolved here rather than once, so it follows the accent colour and appearance.
         outline.layer?.borderColor = NSColor.controlAccentColor.cgColor
         outline.layer?.cornerRadius = outlineCornerRadius(for: target)
+        // Only a move from one thing to another slides; following the row or previews as
+        // they slide in does not.
         guard animated && changed && panel.isVisible else {
             outline.frame = frame
             outline.alphaValue = 1
@@ -217,81 +225,69 @@ final class WorkspaceOverlayWindow {
         }
     }
 
+    /// `square`, where the row's slide has it now.
+    private func slid(_ square: NSRect) -> NSRect {
+        square.offsetBy(dx: 0, dy: row?.frame.minY ?? 0)
+    }
+
     private func outlineFrame(for outlined: Outlined) -> NSRect? {
         switch outlined {
         case .workspace(let name):
-            squareFrames[name].map { raisedFrame(of: $0, name: name) }
+            squareFrames[name].map(slid)
         case .window(let id):
-            windowFrames[id].map { $0.insetBy(dx: -Self.switcherOutlineInset, dy: -Self.switcherOutlineInset) }
+            windowFrames[id].map {
+                $0.offsetBy(dx: 0, dy: previewsBand?.frame.minY ?? 0)
+                    .insetBy(dx: -Self.previewOutlineInset, dy: -Self.previewOutlineInset)
+            }
         }
     }
 
     private func outlineCornerRadius(for outlined: Outlined) -> CGFloat {
         switch outlined {
         case .workspace: HUDStyle.cornerRadius * squareSize / HUDStyle.size
-        case .window: Self.switcherCornerRadius + Self.switcherOutlineInset
+        case .window: Self.previewCornerRadius + Self.previewOutlineInset
         }
     }
 
-    /// `frame`, the square of the workspace named `name`, lifted as far as it is raised.
-    private func raisedFrame(of frame: NSRect, name: String) -> NSRect {
-        guard name == selected else { return frame }
-        return frame.offsetBy(dx: 0, dy: raise * Self.raisedLift * squareSize)
-    }
-
-    /// Lifts the selected square as far as it is raised, lowers the rest, and fades the
-    /// switcher's previews in with it, building them if the raised workspace has changed.
-    /// `animated` slides the squares that move, as the outline moves.
-    private func layOutRaise(animated: Bool = false) {
-        let moves = squareViews.compactMap { name, view -> (NSView, NSPoint)? in
-            guard let frame = squareFrames[name] else { return nil }
-            let origin = raisedFrame(of: frame, name: name).origin
-            return view.frame.origin == origin ? nil : (view, origin)
-        }
-        if animated && !moves.isEmpty {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = Self.outlineMoveDuration
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                for (view, origin) in moves { view.animator().setFrameOrigin(origin) }
-            }
-        } else {
-            for (view, origin) in moves { view.setFrameOrigin(origin) }
-        }
-        let raised = raise > 0 ? selected : nil
-        if raised != switcherWorkspace {
-            buildSwitcher(for: raised)
-        }
-        guard let switcherView else { return }
-        switcherView.alphaValue = switcherOpacity
-        switcherView.setFrameOrigin(NSPoint(x: 0, y: -(1 - switcherOpacity) * Self.switcherSlide))
-    }
-
-    /// The previews of the windows of the workspace named `name`, in a row above the squares,
-    /// replacing any for another workspace.
-    private func buildSwitcher(for name: String?) {
-        switcherView?.removeFromSuperview()
-        switcherView = nil
+    /// The previews of the windows of the workspace named `name`, in a row along the bottom,
+    /// or nothing if it has none, replacing any for another workspace. `animated`
+    /// crossfades from the old to the new.
+    private func buildPreviews(for name: String?, animated: Bool) {
+        guard let previewsBand else { return }
+        let old = previewsContent
+        previewsContent = nil
         windowFrames = [:]
-        switcherWorkspace = name
-        guard let row, let name, let workspace = workspaces.first(where: { $0.name == name }),
-            !workspace.windows.isEmpty
-        else { return }
+        previewsWorkspace = name
+        if let old {
+            if animated {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = Self.outlineMoveDuration
+                    old.animator().alphaValue = 0
+                } completionHandler: {
+                    MainActor.assumeIsolated { old.removeFromSuperview() }
+                }
+            } else {
+                old.removeFromSuperview()
+            }
+        }
+        guard let name, let workspace = workspaces.first(where: { $0.name == name }) else { return }
 
-        let sizes = workspace.windows.map { window in
+        let view = NSView(frame: previewsBand.bounds)
+        // The carried window is shown above the outline instead.
+        let windows = workspace.windows.filter { $0.id != carrying }
+        let sizes = windows.map { window in
             previews[window.id].map { CGSize(width: $0.width, height: $0.height) } ?? CGSize(width: 16, height: 10)
         }
-        let center = squareFrames[name]?.midX ?? row.bounds.midX
-        let frames = WorkspaceOverviewLayout.switcherFrames(
+        let frames = WorkspaceOverviewLayout.previewFrames(
             sizes: sizes,
-            centerX: center,
-            bottom: switcherBottom,
-            height: switcherRoom,
+            centerX: view.bounds.midX,
+            bottom: previewsBottom,
+            height: previewsRoom,
             minX: Self.sideMargin,
-            width: row.bounds.width - 2 * Self.sideMargin,
-            spacing: Self.switcherSpacing
+            width: view.bounds.width - 2 * Self.sideMargin,
+            spacing: Self.previewSpacing
         )
-        let view = NSView(frame: row.bounds)
-        for (window, frame) in zip(workspace.windows, frames) {
+        for (window, frame) in zip(windows, frames) {
             let container = NSView(frame: frame)
             container.wantsLayer = true
             container.layer?.shadowColor = NSColor.black.cgColor
@@ -299,7 +295,7 @@ final class WorkspaceOverlayWindow {
             container.layer?.shadowRadius = 16
             container.layer?.shadowOffset = CGSize(width: 0, height: -6)
             let tile = makeTile(
-                for: window, in: container.bounds, cornerRadius: Self.switcherCornerRadius, fontSize: 13
+                for: window, in: container.bounds, cornerRadius: Self.previewCornerRadius, fontSize: 13
             )
             if previews[window.id] == nil {
                 // A name alone, floating over whatever is behind, is hard to read: give it the
@@ -307,7 +303,7 @@ final class WorkspaceOverlayWindow {
                 tile.frame = container.bounds
                 container.addSubview(
                     HUDStyle.makeBackground(
-                        containing: tile, size: frame.size, cornerRadius: Self.switcherCornerRadius
+                        containing: tile, size: frame.size, cornerRadius: Self.previewCornerRadius
                     ))
             } else {
                 container.addSubview(tile)
@@ -315,11 +311,19 @@ final class WorkspaceOverlayWindow {
             view.addSubview(container)
             windowFrames[window.id] = frame
         }
-        row.addSubview(view, positioned: .below, relativeTo: outline)
-        switcherView = view
+        previewsBand.addSubview(view)
+        previewsContent = view
+        if animated {
+            view.alphaValue = 0
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Self.outlineMoveDuration
+                view.animator().alphaValue = 1
+            }
+        }
     }
 
-    /// Lays the squares out in a row, centred near the bottom of the screen under the pointer.
+    /// Lays the previews band out along the bottom of the screen under the pointer, and the
+    /// row of squares above it.
     private func rebuild() {
         guard let screen = HUDStyle.activeScreen()?.frame else { return }
         needsRebuild = false
@@ -337,42 +341,48 @@ final class WorkspaceOverlayWindow {
             count: workspaces.count, breaks: breaks, size: size, spacing: Self.spacing
         )
 
-        // The full width of the screen, for the switcher's previews, and room above the row for
-        // them or a carried window's preview. The outline needs a little room around the squares.
+        // The full width of the screen. The outline needs a little room around the previews;
+        // a carried window's preview needs room above the row. The previews give way first.
         let carried = carrying.flatMap { id in workspaces.lazy.flatMap(\.windows).first { $0.id == id } }
-        let base = Self.outlineWidth
-        let raisedTop = base + size * (1 + Self.raisedLift)
-        let available = screen.height - HUDStyle.bottomMargin - raisedTop - Self.switcherGap - Self.sideMargin
-        switcherRoom = max(min(Self.switcherHeight, available), 0)
-        switcherBottom = raisedTop + Self.switcherGap
-        let liftedTop = base + size + Self.liftedGap + size * Self.liftedScale
-        let height = max(
-            switcherBottom + switcherRoom + Self.switcherOutlineInset + Self.outlineWidth,
-            carried == nil ? 0 : liftedTop)
-        let row = NSView(frame: NSRect(x: 0, y: 0, width: screen.width, height: height))
+        let base = Self.outlineWidth + Self.previewOutlineInset
+        let liftRoom = carried == nil ? 0 : Self.liftedGap + size * Self.liftedScale
+        let available =
+            screen.height - HUDStyle.bottomMargin - base - Self.rowGap - size - Self.outlineWidth - liftRoom
+            - Self.sideMargin
+        previewsRoom = max(min(Self.previewHeight, available), 0)
+        previewsBottom = base
+        let rowBottom = base + previewsRoom + Self.rowGap
+        let height = rowBottom + size + Self.outlineWidth + liftRoom
+        let bounds = NSRect(x: 0, y: 0, width: screen.width, height: height)
+        let content = NSView(frame: bounds)
+
+        let band = NSView(frame: bounds)
+        content.addSubview(band)
+        previewsBand = band
+        previewsContent = nil
+        previewsWorkspace = nil
+        windowFrames = [:]
+
+        let row = NSView(frame: bounds)
         let left = (screen.width - width) / 2
         squareSize = size
         squareFrames = [:]
-        squareViews = [:]
         for (workspace, offset) in zip(workspaces, offsets) {
             let square = HUDStyle.makeBackground(containing: makeContent(for: workspace, size: size), size: size)
-            square.setFrameOrigin(NSPoint(x: left + offset, y: base))
+            square.setFrameOrigin(NSPoint(x: left + offset, y: rowBottom))
             row.addSubview(square)
             squareFrames[workspace.name] = square.frame
-            squareViews[workspace.name] = square
         }
-        row.addSubview(outline)
+        content.addSubview(row)
         self.row = row
-        // Built again for the new squares and previews when next raised.
-        switcherView = nil
-        switcherWorkspace = nil
-        windowFrames = [:]
+        content.addSubview(outline)
+        outlined = nil
         lifted = carried.map { window in
             let view = makeLifted(window, squareSize: size)
-            row.addSubview(view)
+            content.addSubview(view)
             return view
         }
-        panel.contentView = row
+        panel.contentView = content
         panel.setFrame(
             NSRect(x: screen.minX, y: screen.minY + HUDStyle.bottomMargin - base, width: screen.width, height: height),
             display: true

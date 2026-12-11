@@ -41,7 +41,7 @@ private func raise(_ event: GestureEvent?) -> Double? {
     if case .peek(_, _, let raise) = event { raise } else { nil }
 }
 
-/// Thresholds with a window switcher 0.15 above the overlay.
+/// Thresholds with a workspace row 0.15 above the overlay.
 private let raising = GestureThresholds(lowerBound: 0.05, trigger: 0.20, sidewaysTrigger: 0.10, raise: 0.15)
 
 private func close(_ value: Double?, _ expected: Double) -> Bool {
@@ -433,7 +433,7 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
         #expect(events([frame(4, x: 0.2), frame(4, x: 0.75), frame(0)], thresholds: custom).last == .peekReleased)
     }
 
-    @Test func swipingUpPastTheTriggerRaisesTowardsTheWindowSwitcher() throws {
+    @Test func swipingUpPastTheTriggerRaisesTowardsTheWorkspaceRow() throws {
         let result = events(
             [frame(4), frame(4, y: 0.6), frame(4, y: 0.8), frame(4, y: 0.95), frame(4, y: 0.99)], thresholds: raising)
         try #require(result.count == 4)
@@ -507,7 +507,7 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
         #expect(peek(result.last) == 1 && raise(result.last) == 0)
     }
 
-    @Test func noRaiseWithoutAWindowSwitcher() {
+    @Test func noRaiseWithoutAWorkspaceRow() {
         let result = events([frame(4), frame(4, y: 0.6), frame(4, y: 0.99)])
         #expect(result.allSatisfy { raise($0) == 0 })
     }

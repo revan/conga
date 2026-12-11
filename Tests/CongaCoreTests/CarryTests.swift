@@ -52,7 +52,7 @@ private let window = 7
     }
 
     private func selections(_ updates: [IndicatorUpdate]) -> [String?] {
-        updates.compactMap { if case .showWorkspaces(_, let selected, _, _, _) = $0 { selected } else { nil } }
+        updates.compactMap { if case .show(_, let workspace, _, _, _) = $0 { workspace } else { nil } }
     }
 
     /// Swipes right with four more fingers to workspace 3, then lifts them.
@@ -64,7 +64,8 @@ private let window = 7
         let (dispatcher, runner, updates, _) = makeHeld()
         swipeToThree(dispatcher)
         #expect(selections(updates.values) == ["2", "3"])
-        #expect(updates.values.last == .showWorkspaces(progress: 1, selected: "3", carrying: window))
+        #expect(
+            updates.values.last == .show(progress: 1, workspace: "3", level: .workspaces, raise: 1, carrying: window))
         #expect(runner.commands.isEmpty)
 
         dispatcher.clickEnded()
@@ -79,8 +80,8 @@ private let window = 7
         for f in [frame(4, x: 0.2), frame(4, x: 0.31), frame(0)] { dispatcher.handle(holding(f)) }
         #expect(
             updates.values.dropFirst(before).map { $0 } == [
-                .showWorkspaces(progress: 1, selected: "3", carrying: window),
-                .showWorkspaces(progress: 1, selected: "4", carrying: window),
+                .show(progress: 1, workspace: "3", level: .workspaces, raise: 1, carrying: window),
+                .show(progress: 1, workspace: "4", level: .workspaces, raise: 1, carrying: window),
             ])
         dispatcher.clickEnded()
         #expect(runner.commands == ["aerospace move-node-to-workspace --window-id 7 --focus-follows-window '4'"])
@@ -116,9 +117,24 @@ private let window = 7
         #expect(runner.commands.isEmpty)
     }
 
+    @Test func aCarryGoesStraightToTheRow() {
+        let (dispatcher, _, updates, _) = makeHeld()
+        // Fading in, fully shown, then swiping on up as if into the row.
+        for f in [frame(4), frame(4, x: 0.57), frame(4, x: 0.6), frame(4, x: 0.6, y: 0.8)] {
+            dispatcher.handle(holding(f))
+        }
+        #expect(updates.values.count == 3)
+        #expect(
+            updates.values.allSatisfy {
+                if case .show(_, "2", .workspaces, 1, window) = $0 { true } else { false }
+            })
+    }
+
     @Test func withNothingToCarryTheSwipeSwitchesAsUsual() {
         let (dispatcher, runner, updates, _) = makeHeld(carrying: nil)
-        swipeToThree(dispatcher)
+        for f in [frame(4), frame(4, y: 0.91), frame(4, x: 0.61, y: 0.91), frame(0)] {
+            dispatcher.handle(holding(f))
+        }
         #expect(runner.commands == ["aerospace workspace '3'"])
         #expect(updates.values.last == .hide)
         dispatcher.clickEnded()
