@@ -7,12 +7,14 @@ import UniformTypeIdentifiers
 /// template image and the app icon share one drawing.
 enum CongaIcon {
     /// Where each figure stands in the 40 × 40 square the icon is drawn in, front first,
-    /// with the opacity it is drawn at.
+    /// with the opacity it is drawn at. The cut-out around each figure's right arm must pass
+    /// beyond the torso of the one behind, not into its armpit gap, or a sliver of that
+    /// figure's arm is left as a spike.
     private static let figures: [(x: CGFloat, y: CGFloat, scale: CGFloat, opacity: CGFloat)] = [
-        (2.9, 4.7, 1.1, 1),
-        (14.3, 7.2, 0.9, 0.9),
-        (23.3, 9.2, 0.72, 0.8),
-        (30.14, 10.7, 0.58, 0.7),
+        (3.15, 4.7, 1.1, 1),
+        (14.05, 7.2, 0.9, 0.9),
+        (23.05, 9.2, 0.72, 0.8),
+        (29.89, 10.7, 0.58, 0.7),
     ]
     private static let side: CGFloat = 40
     /// How wide the gap cut around a figure into the one behind it is, in the square's units.
