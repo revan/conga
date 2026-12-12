@@ -263,8 +263,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Large enough for the previews along the bottom, which show them bigger than the squares do.
             let captured = await WindowPreviews.capture(windowIDs: ids, maxPixelSize: 800)
             guard generation == refreshGeneration else { return }
-            previews = captured
-            overlay.update(workspaces: workspaces, previews: captured, sizes: windowSizes)
+            previews = WorkspaceOverview.mergedPreviews(previews, captured, windows: ids)
+            overlay.update(workspaces: workspaces, previews: previews, sizes: windowSizes)
         }
     }
 

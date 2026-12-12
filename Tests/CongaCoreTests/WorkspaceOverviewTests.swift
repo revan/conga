@@ -12,6 +12,13 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
 }
 
 @Suite struct WorkspaceOverviewTests {
+    @Test func mergedPreviewsKeepTheLastOneForAWindowNotCaptured() {
+        let merged = WorkspaceOverview.mergedPreviews(
+            [1: "old 1", 2: "old 2", 3: "closed"], [1: "new 1", 4: "new 4"], windows: [1, 2, 4, 5]
+        )
+        #expect(merged == [1: "new 1", 2: "old 2", 4: "new 4"])
+    }
+
     @Test func groupsWindowsByWorkspaceInNumericOrder() {
         let data = json([
             (1, "Ghostty", "fish", "10"), (2, "Safari", "Apple", "9"), (3, "Ghostty", "vim", "10"),

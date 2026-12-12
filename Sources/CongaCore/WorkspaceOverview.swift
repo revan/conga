@@ -258,6 +258,19 @@ extension WorkspaceOverview {
         try? JSONDecoder().decode(FocusEvent.self, from: Data(line.utf8)).workspace
     }
 
+    /// The previews to keep after a capture: `captured` for the windows it got, and `kept` for
+    /// those it did not, so a window that fails to capture, or captures blank, shows its last
+    /// preview rather than its name. Only `windows`, the ones listed now, are kept.
+    public static func mergedPreviews<Image>(
+        _ kept: [Int: Image], _ captured: [Int: Image], windows: some Sequence<Int>
+    ) -> [Int: Image] {
+        var merged: [Int: Image] = [:]
+        for id in windows {
+            merged[id] = captured[id] ?? kept[id]
+        }
+        return merged
+    }
+
     /// `workspaces` as `parse` would have given them had `focused` been the focused workspace:
     /// with `hidingDuplicateEmpty`, an empty workspace that is not the first on its monitor is
     /// there only while it is focused. `monitors` and `hidingDuplicateEmpty` must be what

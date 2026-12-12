@@ -172,14 +172,16 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   `WorkspaceOverviewLayout.previewSize` falls back to the image, then 16 by 10.
 - **Previews need Screen Recording permission.** They come from ScreenCaptureKit
   (`CGWindowListCreateImage` is obsolete in the macOS 15 SDK). Without the permission, or for
-  any window that fails to capture, the tile shows the window's title instead. A captured preview
+  any window that has no capture yet, the tile shows the window's title instead. A captured preview
   shows the same title on one line over its bottom edge, in a band of blur (an
   `NSVisualEffectView` blending within the panel, at 55% opacity, the text shadowed), left out
   where it would cover over half the preview. Previews sit on an opaque dark tile, so a partly
   transparent window does not show the row through it. Some apps (Ghostty, measured) stop drawing
   a window while its workspace is hidden, and it captures as a mostly transparent image;
   `PreviewCheck` counts a capture with under half its pixels drawn, sampled at 32×32, as no
-  preview, so it gets the title tile. The app asks at
+  preview. A window that fails to capture, or captures blank, keeps the preview it had
+  (`WorkspaceOverview.mergedPreviews`, which also drops windows no longer listed), so it gets
+  the title tile only if it has never captured. The app asks at
   launch, and macOS asks again now and then about bypassing its window picker. Whether a
   grant survives a rebuild depends on the signature (see **Signing**).
 - **The overlay swallows scrolling.** MultitouchSupport only observes, so the fingers that
