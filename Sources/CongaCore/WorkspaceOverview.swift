@@ -258,6 +258,14 @@ extension WorkspaceOverview {
         try? JSONDecoder().decode(FocusEvent.self, from: Data(line.utf8)).workspace
     }
 
+    /// The IDs of the windows to capture previews of, in batches: the focused workspace's
+    /// windows, which the overlay opens on, then all the others. Empty batches are left out.
+    public static func captureOrder(_ workspaces: [Workspace]) -> [[Int]] {
+        let focused = workspaces.filter(\.isFocused).flatMap(\.windows).map(\.id)
+        let others = workspaces.filter { !$0.isFocused }.flatMap(\.windows).map(\.id)
+        return [focused, others].filter { !$0.isEmpty }
+    }
+
     /// The previews to keep after a capture: `captured` for the windows it got, and `kept` for
     /// those it did not, so a window that fails to capture, or captures blank, shows its last
     /// preview rather than its name. Only `windows`, the ones listed now, are kept.

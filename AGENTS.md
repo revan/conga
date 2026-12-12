@@ -146,7 +146,10 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   with equal timestamps, as in most tests, are never accelerated. 0 in the settings turns it off.
 - **Workspace overlay data.** Each gesture that shows it runs `aerospace list-windows --all --json` once,
   shows the result with the previews from last time, then captures new previews and updates in
-  place. Only workspaces whose name is a number are shown: by default all of them, empty or
+  place: the focused workspace's windows first, then all the others
+  (`WorkspaceOverview.captureOrder`), each batch's windows captured at once and shown as soon
+  as the batch is in. A newer gesture's refresh stops an older one's captures between
+  batches. Only workspaces whose name is a number are shown: by default all of them, empty or
   not. With `Settings.hideDuplicateEmptyWorkspaces` (off by default) the empty ones are cut to
   the focused one and the lowest-numbered empty one on each monitor, so there is still always
   somewhere new to switch to. While a window is carried they are all shown, so it can go to

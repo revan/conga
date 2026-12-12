@@ -260,11 +260,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
 
             let ids = workspaces.flatMap(\.windows).map(\.id)
-            // Large enough for the previews along the bottom, which show them bigger than the squares do.
-            let captured = await WindowPreviews.capture(windowIDs: ids, maxPixelSize: 800)
-            guard generation == refreshGeneration else { return }
-            previews = WorkspaceOverview.mergedPreviews(previews, captured, windows: ids)
-            overlay.update(workspaces: workspaces, previews: previews, sizes: windowSizes)
+            // Large enough for the previews along the bottom, which show them bigger than the
+            // squares do. The focused workspace's first: those are what the overlay opens on.
+            await WindowPreviews.capture(
+                batches: WorkspaceOverview.captureOrder(workspaces), maxPixelSize: 800
+            ) { captured in
+                // A newer gesture is capturing for itself.
+                guard generation == refreshGeneration else { return false }
+                guard !captured.isEmpty else { return true }
+                previews = WorkspaceOverview.mergedPreviews(previews, captured, windows: ids)
+                overlay.update(workspaces: workspaces, previews: previews, sizes: windowSizes)
+                return true
+            }
         }
     }
 

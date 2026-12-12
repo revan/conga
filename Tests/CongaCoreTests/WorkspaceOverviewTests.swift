@@ -12,6 +12,23 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
 }
 
 @Suite struct WorkspaceOverviewTests {
+    @Test func capturesTheFocusedWorkspaceFirst() {
+        let workspaces = [
+            Workspace(name: "1", isFocused: false, windows: [WorkspaceWindow(id: 1, appName: "A", title: "")]),
+            Workspace(name: "2", isFocused: true, windows: [WorkspaceWindow(id: 2, appName: "B", title: "")]),
+            Workspace(name: "3", isFocused: false, windows: [WorkspaceWindow(id: 3, appName: "C", title: "")]),
+            Workspace(name: "4", isFocused: false, windows: []),
+        ]
+        #expect(WorkspaceOverview.captureOrder(workspaces) == [[2], [1, 3]])
+    }
+
+    @Test func captureOrderLeavesOutEmptyBatches() {
+        let empty = Workspace(name: "1", isFocused: true, windows: [])
+        let other = Workspace(name: "2", isFocused: false, windows: [WorkspaceWindow(id: 5, appName: "A", title: "")])
+        #expect(WorkspaceOverview.captureOrder([empty, other]) == [[5]])
+        #expect(WorkspaceOverview.captureOrder([empty]).isEmpty)
+    }
+
     @Test func mergedPreviewsKeepTheLastOneForAWindowNotCaptured() {
         let merged = WorkspaceOverview.mergedPreviews(
             [1: "old 1", 2: "old 2", 3: "closed"], [1: "new 1", 4: "new 4"], windows: [1, 2, 4, 5]
