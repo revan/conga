@@ -428,6 +428,15 @@ private func json(_ windows: [(id: Int, app: String, title: String, workspace: S
                 == CGRect(x: 180, y: 210, width: 40, height: 160))
     }
 
+    @Test func previewSizePrefersTheWindowsOwnSize() {
+        let window = CGSize(width: 1000, height: 500)
+        let image = CGSize(width: 300, height: 400)
+        #expect(WorkspaceOverviewLayout.previewSize(window: window, image: image) == window)
+        #expect(WorkspaceOverviewLayout.previewSize(window: nil, image: image) == image)
+        #expect(WorkspaceOverviewLayout.previewSize(window: .zero, image: image) == image)
+        #expect(WorkspaceOverviewLayout.previewSize(window: nil, image: nil) == CGSize(width: 16, height: 10))
+    }
+
     @Test func aspectFitCentresInTheCell() {
         let cell = CGRect(x: 0, y: 0, width: 100, height: 100)
         #expect(

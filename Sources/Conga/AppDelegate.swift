@@ -13,6 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Bumped on every refresh so the results of an older one are dropped.
     private var refreshGeneration = 0
     private var previews: [Int: CGImage] = [:]
+    /// Each window's size, from the window server, which the overlay lays previews out by.
+    private var windowSizes: [Int: CGSize] = [:]
     /// The focused workspace as AeroSpace last reported it through `subscribe`, or nil while
     /// no subscription is running.
     private var liveFocus: String?
@@ -112,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dispatcher.workspaces = WorkspaceOverview.refocus(
             dispatcher.workspaces, on: focused, monitors: monitors, hidingDuplicateEmpty: hiding
         )
-        overlay.update(workspaces: dispatcher.workspaces, previews: previews)
+        overlay.update(workspaces: dispatcher.workspaces, previews: previews, sizes: windowSizes)
     }
 
     private func clicked(_ click: InputTap.Click) {
@@ -208,7 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // a release would act on.
                 guard generation == refreshGeneration else { return }
                 dispatcher.workspaces = []
-                overlay.update(workspaces: [], previews: previews)
+                overlay.update(workspaces: [], previews: previews, sizes: windowSizes)
                 return
             }
             let monitors = WorkspaceOverview.monitors(inJSON: await monitorsJSON ?? Data())
@@ -234,6 +236,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             guard generation == refreshGeneration else { return }
             self.monitors = monitors
+            // Before the first update, so a preview arriving later fills a frame already its shape.
+            windowSizes = WindowPreviews.sizes()
             if let liveFocus {
                 // Newer than the answer to the query if the focus changed while it ran.
                 workspaces = WorkspaceOverview.refocus(
@@ -241,7 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
             }
             dispatcher.workspaces = workspaces
-            overlay.update(workspaces: workspaces, previews: previews)
+            overlay.update(workspaces: workspaces, previews: previews, sizes: windowSizes)
             if let previewProgress {
                 // No gesture is under way to select anything, so outline what one would start with.
                 let focused = workspaces.first(where: \.isFocused)
@@ -260,7 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let captured = await WindowPreviews.capture(windowIDs: ids, maxPixelSize: 800)
             guard generation == refreshGeneration else { return }
             previews = captured
-            overlay.update(workspaces: workspaces, previews: captured)
+            overlay.update(workspaces: workspaces, previews: captured, sizes: windowSizes)
         }
     }
 
@@ -287,7 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         guard workspaces != dispatcher.workspaces else { return }
         dispatcher.workspaces = workspaces
-        overlay.update(workspaces: workspaces, previews: previews)
+        overlay.update(workspaces: workspaces, previews: previews, sizes: windowSizes)
     }
 
     private func subscriptionEnded() {

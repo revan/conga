@@ -546,7 +546,16 @@ public enum WorkspaceOverviewLayout {
         }
     }
 
-    /// The largest rect with the proportions of `size` that fits in `cell`, centred in it.
+    /// The proportions to lay a window's preview out by: the window's own size, from the window
+    /// server, so the layout does not change when a capture arrives; else the captured image's;
+    /// else 16 by 10, for a window known by neither.
+    public static func previewSize(window: CGSize?, image: CGSize?) -> CGSize {
+        for size in [window, image] {
+            if let size, size.width > 0, size.height > 0 { return size }
+        }
+        return CGSize(width: 16, height: 10)
+    }
+
     /// Where a carried window's preview of `size` floats: fitted into a box of `scale` times the
     /// square's side, centred over `square`, with its bottom `gap` above the square's top.
     public static func liftedFrame(_ size: CGSize, over square: CGRect, scale: Double, gap: Double) -> CGRect {
@@ -556,6 +565,7 @@ public enum WorkspaceOverviewLayout {
             x: square.midX - fitted.width / 2, y: square.maxY + gap, width: fitted.width, height: fitted.height)
     }
 
+    /// The largest rect with the proportions of `size` that fits in `cell`, centred in it.
     public static func aspectFit(_ size: CGSize, in cell: CGRect) -> CGRect {
         guard size.width > 0, size.height > 0 else { return cell }
         let scale = min(cell.width / size.width, cell.height / size.height)

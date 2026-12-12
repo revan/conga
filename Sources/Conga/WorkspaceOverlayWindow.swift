@@ -69,6 +69,8 @@ final class WorkspaceOverlayWindow {
     private var previewsBottom: CGFloat = 0
     private var previewsRoom: CGFloat = 0
     private var previews: [Int: CGImage] = [:]
+    /// Each window's size, which the previews are laid out by.
+    private var sizes: [Int: CGSize] = [:]
     /// The window being carried to another workspace, shown above the outline instead of
     /// in its square or among the previews.
     private var carrying: Int?
@@ -113,9 +115,12 @@ final class WorkspaceOverlayWindow {
     }
 
     /// Replaces what the overlay shows, including while it is on screen.
-    func update(workspaces: [Workspace], previews: [Int: CGImage]) {
+    /// `sizes` gives each window's size, so its preview's place does not depend on whether
+    /// it has been captured yet.
+    func update(workspaces: [Workspace], previews: [Int: CGImage], sizes: [Int: CGSize]) {
         self.workspaces = workspaces
         self.previews = previews
+        self.sizes = sizes
         needsRebuild = true
         refresh()
         layOut(animated: false, crossfade: false)
@@ -275,11 +280,8 @@ final class WorkspaceOverlayWindow {
         let view = NSView(frame: previewsBand.bounds)
         // The carried window is shown above the outline instead.
         let windows = workspace.windows.filter { $0.id != carrying }
-        let sizes = windows.map { window in
-            previews[window.id].map { CGSize(width: $0.width, height: $0.height) } ?? CGSize(width: 16, height: 10)
-        }
         let frames = WorkspaceOverviewLayout.previewFrames(
-            sizes: sizes,
+            sizes: windows.map(layoutSize),
             centerX: view.bounds.midX,
             bottom: previewsBottom,
             height: previewsRoom,
@@ -428,10 +430,8 @@ final class WorkspaceOverlayWindow {
     /// The carried window's preview, or its name in a tile, with a shadow to lift it off the
     /// row. `select` puts it in place.
     private func makeLifted(_ window: WorkspaceWindow, squareSize: CGFloat) -> NSView {
-        let source =
-            previews[window.id].map { CGSize(width: $0.width, height: $0.height) } ?? CGSize(width: 16, height: 10)
         let frame = WorkspaceOverviewLayout.liftedFrame(
-            source, over: CGRect(x: 0, y: 0, width: squareSize, height: squareSize),
+            layoutSize(of: window), over: CGRect(x: 0, y: 0, width: squareSize, height: squareSize),
             scale: Self.liftedScale, gap: 0
         )
         liftedSize = frame.size
@@ -443,6 +443,14 @@ final class WorkspaceOverlayWindow {
         container.layer?.shadowOffset = CGSize(width: 0, height: -4)
         container.addSubview(makeTile(for: window, in: container.bounds))
         return container
+    }
+
+    /// The proportions the window's preview is laid out by.
+    private func layoutSize(of window: WorkspaceWindow) -> CGSize {
+        WorkspaceOverviewLayout.previewSize(
+            window: sizes[window.id],
+            image: previews[window.id].map { CGSize(width: $0.width, height: $0.height) }
+        )
     }
 
     /// A preview of the window fitted into `cell`, with its name over the bottom edge, or its

@@ -165,7 +165,11 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   delay, and meanwhile opening the overlay empties the cached list, so no outline appears until the
   refresh says which workspace is focused, and then it fades in.
 - **Preview size.** Previews are captured at up to 800 pixels on the longer side, for the
-  large previews along the bottom; the squares scale them down.
+  large previews along the bottom; the squares scale them down. They are laid out by each
+  window's own size (`CGWindowListCopyWindowInfo`, read with each refresh before the first
+  update; AeroSpace keeps a hidden window's size when it parks it), not the image's, so a
+  capture arriving late, or a window resized since the last one, does not move the row;
+  `WorkspaceOverviewLayout.previewSize` falls back to the image, then 16 by 10.
 - **Previews need Screen Recording permission.** They come from ScreenCaptureKit
   (`CGWindowListCreateImage` is obsolete in the macOS 15 SDK). Without the permission, or for
   any window that fails to capture, the tile shows the window's title instead. A captured preview

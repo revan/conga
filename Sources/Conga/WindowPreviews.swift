@@ -1,8 +1,25 @@
 import CongaCore
 import CoreGraphics
+import Foundation
 import ScreenCaptureKit
 
 enum WindowPreviews {
+    /// The size of every window the window server knows of, by ID, hidden ones included:
+    /// AeroSpace parks a hidden workspace's windows off-screen but keeps their sizes.
+    static func sizes() -> [Int: CGSize] {
+        let options: CGWindowListOption = [.optionAll, .excludeDesktopElements]
+        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [:] }
+        var sizes: [Int: CGSize] = [:]
+        for info in list {
+            guard let id = info[kCGWindowNumber as String] as? Int,
+                let dictionary = info[kCGWindowBounds as String] as? NSDictionary,
+                let bounds = CGRect(dictionaryRepresentation: dictionary)
+            else { continue }
+            sizes[id] = bounds.size
+        }
+        return sizes
+    }
+
     /// Images of the given windows, at most `maxPixelSize` pixels on the longer side. A window
     /// that cannot be captured, or captures blank (see `PreviewCheck`), is left out; without
     /// Screen Recording permission that is all of them.
