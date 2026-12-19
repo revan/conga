@@ -23,9 +23,12 @@ public struct Touch: Equatable, Sendable {
 public struct TouchFrame: Equatable, Sendable {
     public var timestamp: Double
     public var touches: [Touch]
+    /// The trackpad's width over its height, to turn its normalised positions into distances.
+    public var aspect: Double
 
-    public init(timestamp: Double = 0, touches: [Touch]) {
+    public init(timestamp: Double = 0, touches: [Touch], aspect: Double = 1) {
         self.timestamp = timestamp
         self.touches = touches
+        self.aspect = aspect
     }
 }

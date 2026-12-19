@@ -1,6 +1,7 @@
 import AppKit
 import CMultitouch
 import CongaCore
+import os
 
 /// Set before any device is started and only read from the framework's callback thread.
 nonisolated(unsafe) private var frameHandler: (@Sendable (Int, TouchFrame) -> Void)?
@@ -8,6 +9,13 @@ nonisolated(unsafe) private var frameHandler: (@Sendable (Int, TouchFrame) -> Vo
 /// `--log-touches` prints every frame's raw touches to stdout, for measuring how a palm differs
 /// from a finger, and clicks among them.
 let logsTouches = CommandLine.arguments.contains("--log-touches")
+
+/// Each trackpad's width over its height, by the identifier its frames are reported with,
+/// written as devices start and read from the framework's callback thread.
+private let aspects = OSAllocatedUnfairLock<[Int: Double]>(initialState: [:])
+
+/// Used for a trackpad that does not report its size: about a built-in one's.
+private let fallbackAspect = 1.5
 
 private let contactCallback: MTContactCallbackFunction = { device, touches, count, timestamp, _ in
     var result: [Touch] = []
@@ -23,7 +31,9 @@ private let contactCallback: MTContactCallbackFunction = { device, touches, coun
                 ))
         }
     }
-    frameHandler?(Int(bitPattern: device), TouchFrame(timestamp: timestamp, touches: result))
+    let id = Int(bitPattern: device)
+    let aspect = aspects.withLock { $0[id] } ?? fallbackAspect
+    frameHandler?(id, TouchFrame(timestamp: timestamp, touches: result, aspect: aspect))
     return 0
 }
 
@@ -82,6 +92,9 @@ final class MultitouchMonitor {
             UnsafeMutableRawPointer(mutating: CFArrayGetValueAtIndex(list, index))
         }
         for device in devices {
+            let aspect = Self.aspect(of: device)
+            let id = Int(bitPattern: device)
+            aspects.withLock { $0[id] = aspect }
             MTRegisterContactFrameCallback(device, contactCallback)
             MTDeviceStart(device, 0)
             if let actuator = Self.openActuator(for: device) {
@@ -97,6 +110,18 @@ final class MultitouchMonitor {
     func tap(device: Int) {
         guard let actuator = actuators[device] else { return }
         MTActuatorActuate(actuator, Self.tapActuation, 0, 0, 0)
+    }
+
+    /// The trackpad's width over its height, or `fallbackAspect` if it does not say.
+    private static func aspect(of device: MTDeviceRef) -> Double {
+        var width: Int32 = 0
+        var height: Int32 = 0
+        guard MTDeviceGetSensorSurfaceDimensions(device, &width, &height) == 0, width > 0, height > 0 else {
+            NSLog("Conga: a trackpad did not report its size; taking it as %.2f:1", fallbackAspect)
+            return fallbackAspect
+        }
+        NSLog("Conga: trackpad of %.1f by %.1f mm", Double(width) / 100, Double(height) / 100)
+        return Double(width) / Double(height)
     }
 
     private static func openActuator(for device: MTDeviceRef) -> MTActuator? {

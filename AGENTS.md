@@ -85,10 +85,12 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   be sandboxed, and the `MTTouch` struct layout in `CMultitouch.h` is reverse-engineered and
   could change with a macOS release. If gestures stop working after an OS update, look there
   first. Trackpads connected after launch are not picked up until the app restarts or the Mac wakes.
-  The haptic actuator functions (`MTActuator*`) come from the same framework (see **Haptics**).
+  The haptic actuator functions (`MTActuator*`) come from the same framework (see **Haptics**),
+  as does `MTDeviceGetSensorSurfaceDimensions`, the trackpad's size (see **Tilted axes**).
 - **Coordinates are normalised.** Touch positions are 0...1 across the trackpad, so the
   thresholds in `Settings` are fractions of trackpad width (or height, for a swipe up), and
-  the settings UI shows percent.
+  the settings UI shows percent. Angles need distances, so `MultitouchMonitor` sends each
+  trackpad's width over its height as `TouchFrame.aspect` (1.5 if it does not report its size).
 - **Sideways swipes.** The overlay, on the windows, fades in between the indicator start distance
   (`Settings.indicatorStartFraction`) and half the trigger distance (`triggerFraction` ×
   `Settings.sidewaysTriggerScale`, never below the start), so seeking keeps most of the
@@ -118,11 +120,22 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   trackpad's edge; the frame a finger lifts counts
   as no movement, so the centroid jumping to the other three neither seeks nor fades. Before the direction is fixed a fifth touch still cancels,
   so five fingers put down together never swipe.
-- **Up is a direction, down is not.** A swipe up locks the same way and is reported as `.peek`,
+- **Up is a direction, down is not.** A swipe up locks the same way, when it has moved further
+  up than sideways on the trackpad (by distance, using `aspect`, so the split is at 45°), and is reported as `.peek`,
   fading in between the same start and trigger distances, as fractions of trackpad height.
   Fingers moving up are a swipe up whatever `naturalScroll` says. A swipe down cancels the
   gesture; once a sideways swipe is recognised, vertical movement is ignored until it passes
   its trigger, after which it only raises the overlay towards the workspace row.
+- **Tilted axes.** A hand often comes at the trackpad from an angle, so once the overlay can
+  seek, every frame is read along axes turned to the angle of the swipe that got it there
+  (`GestureAxes`): "sideways" and "up" below, from here on, mean those axes. A swipe up
+  20° counter-clockwise of the trackpad's up seeks along a sideways turned 20°
+  counter-clockwise, and raises along its own up. A swipe up takes its angle from its start
+  to where it locked, refined by the frames that move it mostly up until it is fully shown
+  (frames that seek do not turn it); a sideways swipe takes its angle from its start to its
+  trigger, so vertical drift before the trigger, ignored otherwise, sets its slant. The tilt
+  is capped at `GestureAxes.maximumTilt` (35°) either way. Four fingers that seek at once
+  while a window is carried reuse the last gesture's axes on that trackpad.
 - **A swipe up has no trigger distance.** Lifting anywhere past the indicator start distance,
   that is, while the overlay is at all visible, acts on the outline (see **Two levels**).
   Swiping back down until it has faded out cancels. Once the swipe up is

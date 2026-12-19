@@ -1,7 +1,8 @@
 public enum GestureEvent: Equatable, Sendable {
     /// Four fingers are down and the workspace overlay is showing. `fraction` is 0 at the lower
     /// bound and 1 at the trigger distance (`sidewaysTrigger`, for a sideways swipe). `offset` is how far the fingers have moved sideways
-    /// since the overlay could seek, as a fraction of trackpad width, positive to the right.
+    /// since the overlay could seek, as a fraction of trackpad width, positive to the right,
+    /// along the gesture's own sideways (see `GestureAxes`).
     /// `raise` is how far the swipe has gone on up towards the workspace row, from 0 to 1.
     case peek(fraction: Double, offset: Double, raise: Double = 0)
     /// Fingers were released while the overlay could seek.
@@ -71,8 +72,16 @@ public struct GestureThresholds: Equatable, Sendable {
 /// Before the direction is fixed, a fifth touch cancels, so five fingers put down together are
 /// never a swipe.
 ///
+/// Up or sideways is decided by distance on the trackpad (`TouchFrame.aspect`), so it splits
+/// at 45 degrees. Once the overlay can seek, movement is read along axes turned to the angle
+/// of the swipe that got it there (`GestureAxes`): a sideways swipe's from its start to its
+/// trigger, a swipe up's from its start and its movement up until it is fully shown. So a
+/// hand swiping up 20 degrees counter-clockwise of the trackpad's up seeks along a sideways
+/// turned 20 degrees counter-clockwise too, and raises along its own up.
+///
 /// With `startsSeeking` set, as it is while a carried window waits for more seeking, four fingers
-/// put down seek sideways at once, with the overlay fully shown, as if past the trigger.
+/// put down seek sideways at once, with the overlay fully shown, as if past the trigger, along
+/// the axes of the last gesture that could seek.
 public struct GestureRecognizer: Sendable {
     public static let fingerCount = 4
     /// How many of the four fingers keep a seeking gesture held after the others lift.
@@ -84,14 +93,32 @@ public struct GestureRecognizer: Sendable {
     private enum Lock {
         /// Fading the overlay in. `sign` is 1 for fingers moving right, -1 for left.
         case sideways(sign: Double)
-        /// The overlay seeks. `originX` is where sideways travel is measured from; `lastX` and
-        /// `lastY` are where the fingers were in the previous frame. `isUp` says the gesture
-        /// is a swipe up, which fades with vertical travel; a sideways one stays fully shown,
-        /// and its `travel` is the vertical travel since it started seeking. `shown` says a
-        /// swipe up has reached its trigger, so that falling below it is fading out; `drift`
-        /// is the sideways travel, rightwards, since the fingers last moved mostly vertically
-        /// while fading out.
-        case seeking(originX: Double, lastX: Double, lastY: Double, isUp: Bool, shown: Bool, drift: Double)
+        /// The overlay seeks.
+        case seeking(Seeking)
+    }
+
+    /// A gesture that can seek. Its movement is read along `axes`, turned to the angle the
+    /// fingers took to get here, so that a hand coming at the trackpad from an angle seeks and
+    /// raises along its own sideways and up.
+    private struct Seeking {
+        /// Sideways travel along `axes` since the overlay could seek, as a fraction of
+        /// trackpad width, positive to the right.
+        var offset: Double
+        /// Where the fingers were in the previous frame.
+        var lastX: Double
+        var lastY: Double
+        /// The gesture is a swipe up, which fades with vertical travel; a sideways one stays
+        /// fully shown, and its `travel` is the vertical travel since it started seeking.
+        var isUp: Bool
+        /// A swipe up has reached its trigger, so that falling below it is fading out.
+        var shown: Bool
+        /// Sideways travel, rightwards, since the fingers last moved mostly vertically while
+        /// fading out.
+        var drift: Double
+        var axes: GestureAxes
+        /// While a swipe up fades in, the sum of its movement up, in trackpad heights, from
+        /// which `axes` is taken; nil once the axes are fixed.
+        var reach: (x: Double, y: Double)?
     }
 
     private enum State {
@@ -105,6 +132,10 @@ public struct GestureRecognizer: Sendable {
     }
 
     private var state = State.idle
+
+    /// The axes of the last gesture that could seek, for one started by `startsSeeking`, which
+    /// has no first swipe to take its own from.
+    private var lastAxes = GestureAxes(tilt: 0)
 
     /// Four fingers put down skip the fade-in and seek sideways straight away.
     public var startsSeeking = false
@@ -120,15 +151,17 @@ public struct GestureRecognizer: Sendable {
         var frame = frame
         frame.touches.removeAll(where: \.isPalm)
         let count = frame.touches.count
+        let aspect = frame.aspect
 
         switch state {
         case .idle:
             if count == Self.fingerCount {
                 let (x, y) = centroid(of: frame.touches)
                 if startsSeeking {
+                    let seeking = Seeking(
+                        offset: 0, lastX: x, lastY: y, isUp: false, shown: true, drift: 0, axes: lastAxes, reach: nil)
                     state = .tracking(
-                        fingers: Set(frame.touches.map(\.id)), startX: x, startY: y,
-                        lock: .seeking(originX: x, lastX: x, lastY: y, isUp: false, shown: true, drift: 0), travel: 0
+                        fingers: Set(frame.touches.map(\.id)), startX: x, startY: y, lock: .seeking(seeking), travel: 0
                     )
                     return .peek(fraction: 1, offset: 0)
                 }
@@ -140,27 +173,23 @@ public struct GestureRecognizer: Sendable {
 
         case .tracking(let fingers, let startX, let startY, let lock, let lastTravel):
             let touches = frame.touches.filter { fingers.contains($0.id) }
-            if case .seeking(let originX, let lastX, _, let isUp, let shown, let drift) = lock,
+            if case .seeking(var seeking) = lock,
                 touches.count < fingers.count,
                 touches.count >= Self.minimumHeldFingers
             {
                 // A finger slid off the edge while seeking. Follow the rest, and count this
                 // frame as no movement, so the centroid jumping to the remaining fingers
                 // neither seeks nor fades.
-                let (x, y) = centroid(of: touches)
+                (seeking.lastX, seeking.lastY) = centroid(of: touches)
                 state = .tracking(
-                    fingers: Set(touches.map(\.id)), startX: startX, startY: startY,
-                    lock: .seeking(
-                        originX: originX + x - lastX, lastX: x, lastY: y, isUp: isUp, shown: shown, drift: drift
-                    ),
-                    travel: lastTravel
-                )
-                return seekingPeek(travel: lastTravel, isUp: isUp, offset: lastX - originX, thresholds: thresholds)
+                    fingers: Set(touches.map(\.id)), startX: startX, startY: startY, lock: .seeking(seeking),
+                    travel: lastTravel)
+                return seekingPeek(travel: lastTravel, seeking: seeking, thresholds: thresholds)
             }
             if touches.count < fingers.count {
                 state = count == 0 ? .idle : .ended
-                if case .seeking(_, _, _, let isUp, _, _) = lock,
-                    seekingFraction(of: lastTravel, isUp: isUp, thresholds: thresholds) > 0
+                if case .seeking(let seeking) = lock,
+                    seekingFraction(of: lastTravel, isUp: seeking.isUp, thresholds: thresholds) > 0
                 {
                     return .peekReleased
                 }
@@ -174,52 +203,67 @@ public struct GestureRecognizer: Sendable {
             let (x, y) = centroid(of: touches)
             let dx = x - startX
             let dy = y - startY
-            if case nil = lock, abs(dy) >= thresholds.lowerBound && abs(dy) > abs(dx) {
+            // Up or sideways is decided by distance on the trackpad, not by fractions of its
+            // width and height, so that it splits at 45 degrees.
+            if case nil = lock, abs(dy) >= thresholds.lowerBound && abs(dy) > abs(dx) * aspect {
                 // The origin is bottom-left, so up is positive. A mostly downward swipe
                 // belongs to someone else (App Exposé).
                 guard dy > 0 else {
                     state = .ended
                     return .cancelled
                 }
+                let axes = GestureAxes(up: dx * aspect, dy)
+                lastAxes = axes
+                let travel = axes.split(dx * aspect, dy).across
+                let shown = travel >= thresholds.trigger
+                let seeking = Seeking(
+                    offset: 0, lastX: x, lastY: y, isUp: true, shown: shown, drift: 0, axes: axes,
+                    reach: shown ? nil : (dx * aspect, dy))
                 state = .tracking(
-                    fingers: fingers, startX: startX, startY: startY,
-                    lock: .seeking(
-                        originX: x, lastX: x, lastY: y, isUp: true, shown: dy >= thresholds.trigger, drift: 0),
-                    travel: dy
-                )
-                return seekingPeek(travel: dy, isUp: true, offset: 0, thresholds: thresholds)
+                    fingers: fingers, startX: startX, startY: startY, lock: .seeking(seeking), travel: travel)
+                return seekingPeek(travel: travel, seeking: seeking, thresholds: thresholds)
             }
 
-            if case .seeking(var originX, let lastX, let lastY, let isUp, var shown, var drift) = lock {
+            if case .seeking(var seeking) = lock {
                 // Seeking sideways is rarely level, so a frame that moves more sideways than
                 // up or down leaves the vertical travel alone. Below zero is back below the
                 // start, and restarts from here.
-                let stepX = x - lastX
-                let stepY = y - lastY
-                let isVertical = abs(stepY) > abs(stepX)
-                var travel = isVertical ? max(lastTravel + stepY, 0) : lastTravel
-                if isUp && shown && travel < thresholds.trigger {
+                let stepX = (x - seeking.lastX) * aspect
+                let stepY = y - seeking.lastY
+                let (along, across) = seeking.axes.split(stepX, stepY)
+                let sideways = along / aspect
+                let isVertical = abs(across) > abs(along)
+                var travel = isVertical ? max(lastTravel + across, 0) : lastTravel
+                if let reach = seeking.reach, isVertical, across > 0 {
+                    // Still fading in: the movement up refines the axes.
+                    seeking.reach = (reach.x + stepX, reach.y + stepY)
+                    seeking.axes = GestureAxes(up: reach.x + stepX, reach.y + stepY)
+                    lastAxes = seeking.axes
+                }
+                if seeking.isUp && seeking.shown && travel < thresholds.trigger {
                     // Fading out: hold the selection, and show the overlay fully again once
                     // the fingers have moved far enough sideways.
-                    originX += stepX
-                    drift = isVertical ? 0 : drift + stepX
-                    if abs(drift) >= Self.restoreDistance {
+                    seeking.drift = isVertical ? 0 : seeking.drift + sideways
+                    if abs(seeking.drift) >= Self.restoreDistance {
                         // The movement that showed it seeks too, so the first step takes
                         // no longer than usual.
-                        originX -= drift
+                        seeking.offset += seeking.drift
                         travel = thresholds.trigger
-                        drift = 0
+                        seeking.drift = 0
                     }
                 } else {
-                    drift = 0
+                    seeking.offset += sideways
+                    seeking.drift = 0
                 }
-                if travel >= thresholds.trigger { shown = true }
+                if travel >= thresholds.trigger {
+                    seeking.shown = true
+                    seeking.reach = nil
+                }
+                seeking.lastX = x
+                seeking.lastY = y
                 state = .tracking(
-                    fingers: fingers, startX: startX, startY: startY,
-                    lock: .seeking(originX: originX, lastX: x, lastY: y, isUp: isUp, shown: shown, drift: drift),
-                    travel: travel
-                )
-                return seekingPeek(travel: travel, isUp: isUp, offset: x - originX, thresholds: thresholds)
+                    fingers: fingers, startX: startX, startY: startY, lock: .seeking(seeking), travel: travel)
+                return seekingPeek(travel: travel, seeking: seeking, thresholds: thresholds)
             }
 
             let lockedSign: Double? = if case .sideways(let sign) = lock { sign } else { nil }
@@ -233,13 +277,16 @@ public struct GestureRecognizer: Sendable {
             if travel >= thresholds.sidewaysTrigger {
                 // Fully shown. From here on sideways movement seeks, measured from the trigger
                 // distance so that a frame jumping past it does not lose the excess, and
-                // vertical travel counts afresh, towards the workspace row.
-                let originX = startX + sign * thresholds.sidewaysTrigger
+                // vertical travel counts afresh, towards the workspace row. The axes are
+                // turned to the way the fingers came.
+                let offset = dx - sign * thresholds.sidewaysTrigger
+                let axes = GestureAxes(sideways: travel * aspect, dy * sign)
+                lastAxes = axes
+                let seeking = Seeking(
+                    offset: offset, lastX: x, lastY: y, isUp: false, shown: true, drift: 0, axes: axes, reach: nil)
                 state = .tracking(
-                    fingers: fingers, startX: startX, startY: startY,
-                    lock: .seeking(originX: originX, lastX: x, lastY: y, isUp: false, shown: true, drift: 0), travel: 0
-                )
-                return .peek(fraction: 1, offset: x - originX)
+                    fingers: fingers, startX: startX, startY: startY, lock: .seeking(seeking), travel: 0)
+                return .peek(fraction: 1, offset: offset)
             }
             guard lockedSign != nil || travel >= thresholds.lowerBound else {
                 state = .tracking(fingers: fingers, startX: startX, startY: startY, lock: nil, travel: travel)
@@ -278,12 +325,11 @@ public struct GestureRecognizer: Sendable {
         return fraction(of: travel, lowerBound: start, trigger: start + span)
     }
 
-    private func seekingPeek(travel: Double, isUp: Bool, offset: Double, thresholds: GestureThresholds) -> GestureEvent
-    {
+    private func seekingPeek(travel: Double, seeking: Seeking, thresholds: GestureThresholds) -> GestureEvent {
         .peek(
-            fraction: seekingFraction(of: travel, isUp: isUp, thresholds: thresholds),
-            offset: offset,
-            raise: raise(of: travel, isUp: isUp, thresholds: thresholds)
+            fraction: seekingFraction(of: travel, isUp: seeking.isUp, thresholds: thresholds),
+            offset: seeking.offset,
+            raise: raise(of: travel, isUp: seeking.isUp, thresholds: thresholds)
         )
     }
 

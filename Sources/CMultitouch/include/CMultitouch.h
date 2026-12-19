@@ -57,6 +57,8 @@ void MTUnregisterContactFrameCallback(MTDeviceRef device, MTContactCallbackFunct
 int MTDeviceStart(MTDeviceRef device, int mode);
 int MTDeviceStop(MTDeviceRef device);
 OSStatus MTDeviceGetDeviceID(MTDeviceRef device, uint64_t *deviceID);
+// The touch surface's size, in hundredths of a millimetre.
+OSStatus MTDeviceGetSensorSurfaceDimensions(MTDeviceRef device, int32_t *width, int32_t *height);
 
 // The trackpad's haptic actuator, found by the device ID above. `actuationID` picks a
 // waveform, measured by touch with `--haptic-test`: 1 is the lightest. The three trailing

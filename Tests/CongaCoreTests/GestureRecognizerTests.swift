@@ -221,7 +221,7 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
     }
 
     @Test func sidewaysMovementDuringPeekIsReportedFromWhereItLocked() throws {
-        let result = events([frame(4), frame(4, x: 0.52, y: 0.8), frame(4, x: 0.72, y: 0.8), frame(4, x: 0.32, y: 0.9)])
+        let result = events([frame(4), frame(4, y: 0.8), frame(4, x: 0.7, y: 0.8), frame(4, x: 0.3, y: 0.9)])
         let offsets = result.compactMap { if case .peek(_, let offset, _) = $0 { offset } else { nil } }
         try #require(offsets.count == 3)
         #expect(offsets[0] == 0)
@@ -306,12 +306,15 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
     }
 
     @Test func verticalDriftAfterSidewaysSwipeIsIgnored() {
+        // Up and back down before the trigger, so that the swipe reaches it level.
         let result = events([
-            frame(4), frame(4, x: 0.6), frame(4, x: 0.75, y: 0.95), frame(4, x: 0.75, y: 0.1), frame(0),
+            frame(4), frame(4, x: 0.6), frame(4, x: 0.65, y: 0.95), frame(4, x: 0.75), frame(4, x: 0.75, y: 0.1),
+            frame(0),
         ])
         #expect(isPeek(result[0], 1.0 / 3, offset: 0))
-        #expect(isPeek(result[1], 1, offset: 0.05))
+        #expect(isPeek(result[1], 2.0 / 3, offset: 0))
         #expect(isPeek(result[2], 1, offset: 0.05))
+        #expect(isPeek(result[3], 1, offset: 0.05))
         #expect(result.last == .peekReleased)
     }
 
