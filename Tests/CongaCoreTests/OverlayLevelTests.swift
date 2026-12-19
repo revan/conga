@@ -42,23 +42,35 @@ private func window(_ id: Int, tracked: Bool = true) -> WorkspaceWindow {
         return (workspace, level, raise)
     }
 
-    /// Swipes up from the middle of the trackpad until the workspace row is open.
+    /// Swipes up from the middle of the trackpad, which opens the workspace row.
     private func swipeIntoRow(_ dispatcher: GestureDispatcher) {
         for f in [frame(4), frame(4, y: 0.72), frame(4, y: 0.91)] { dispatcher.handle(f) }
     }
 
-    /// Opens the row, outlines workspace 1, and lowers the swipe back into its windows.
-    private func dropIntoOne(_ dispatcher: GestureDispatcher) {
-        swipeIntoRow(dispatcher)
-        for f in [frame(4, x: 0.39, y: 0.91), frame(4, x: 0.39, y: 0.88)] { dispatcher.handle(f) }
+    /// Swipes sideways onto the windows, then up until the workspace row is open, with the
+    /// fingers at an offset of 0.01.
+    private func raiseIntoRow(_ dispatcher: GestureDispatcher) {
+        for f in [frame(4), frame(4, x: 0.61), frame(4, x: 0.61, y: 0.71)] { dispatcher.handle(f) }
     }
 
-    @Test func swipingUpOpensOnTheFocusedWindow() {
+    /// Raises the row, outlines workspace 1, and lowers the swipe back into its windows.
+    private func dropIntoOne(_ dispatcher: GestureDispatcher) {
+        raiseIntoRow(dispatcher)
+        for f in [frame(4, x: 0.5, y: 0.71), frame(4, x: 0.5, y: 0.68)] { dispatcher.handle(f) }
+    }
+
+    @Test func swipingUpOpensOnTheFocusedWorkspaceInTheRow() {
         let (dispatcher, runner, updates) = makeDispatcher()
-        for f in [frame(4), frame(4, y: 0.72)] { dispatcher.handle(f) }
-        #expect(updates.values.last == .show(progress: 1, workspace: "2", level: .windows(selected: 21)))
+        for f in [frame(4), frame(4, y: 0.6)] { dispatcher.handle(f) }
+        guard case .show(let progress, "2", .workspaces, 1, nil) = updates.values.last else {
+            Issue.record("Not fading in on the row: \(String(describing: updates.values.last))")
+            return
+        }
+        #expect(abs(progress - 1.0 / 3) < 1e-9)
+        dispatcher.handle(frame(4, y: 0.72))
+        #expect(updates.values.last == .show(progress: 1, workspace: "2", level: .workspaces, raise: 1))
         dispatcher.handle(frame(0))
-        // Still on the window it started on, which is already focused.
+        // Still on the focused workspace.
         #expect(runner.commands.isEmpty)
     }
 
@@ -97,20 +109,40 @@ private func window(_ id: Int, tracked: Bool = true) -> WorkspaceWindow {
         #expect(last(updates)?.level == .windows(selected: 20))
     }
 
+    @Test func swipingDownAfterASwipeUpDropsIntoTheWindows() {
+        let (dispatcher, runner, updates) = makeDispatcher()
+        swipeIntoRow(dispatcher)
+        dispatcher.handle(frame(4, y: 0.88))
+        #expect(last(updates)?.workspace == "2" && last(updates)?.level == .windows(selected: 21))
+        #expect(abs((last(updates)?.raise ?? 0) - 0.8) < 1e-9)
+        dispatcher.handle(frame(0))
+        // On the focused window, where it started.
+        #expect(runner.commands.isEmpty)
+    }
+
+    @Test func swipingDownAfterSeekingTheRowDropsIntoThatWorkspace() {
+        let (dispatcher, runner, updates) = makeDispatcher()
+        swipeIntoRow(dispatcher)
+        for f in [frame(4, x: 0.61, y: 0.91), frame(4, x: 0.61, y: 0.88)] { dispatcher.handle(f) }
+        #expect(last(updates)?.workspace == "3" && last(updates)?.level == .windows(selected: 30))
+        dispatcher.handle(frame(0))
+        #expect(runner.commands == [WorkspaceOverview.focusWindowCommand(30)])
+    }
+
     @Test func swipingOnUpOpensTheRowOnTheShownWorkspace() throws {
         let (dispatcher, _, updates) = makeDispatcher()
-        for f in [frame(4), frame(4, y: 0.72), frame(4, y: 0.8)] { dispatcher.handle(f) }
+        for f in [frame(4), frame(4, x: 0.61), frame(4, x: 0.61, y: 0.6)] { dispatcher.handle(f) }
         let rising = try #require(last(updates))
         #expect(rising.level == .windows(selected: 21) && rising.raise > 0 && rising.raise < 1)
-        dispatcher.handle(frame(4, y: 0.91))
+        dispatcher.handle(frame(4, x: 0.61, y: 0.71))
         #expect(updates.values.last == .show(progress: 1, workspace: "2", level: .workspaces, raise: 1))
     }
 
     @Test func seekingWindowsWhileRisingKeepsTheRaise() {
         let (dispatcher, runner, updates) = makeDispatcher()
-        for f in [frame(4), frame(4, y: 0.72), frame(4, y: 0.8)] { dispatcher.handle(f) }
+        for f in [frame(4), frame(4, x: 0.61), frame(4, x: 0.61, y: 0.6)] { dispatcher.handle(f) }
         let raise = last(updates)?.raise
-        dispatcher.handle(frame(4, x: 0.39, y: 0.8))
+        dispatcher.handle(frame(4, x: 0.5, y: 0.6))
         #expect(last(updates)?.level == .windows(selected: 20) && last(updates)?.raise == raise)
         dispatcher.handle(frame(0))
         #expect(runner.commands == [WorkspaceOverview.focusWindowCommand(20)])
@@ -127,12 +159,12 @@ private func window(_ id: Int, tracked: Bool = true) -> WorkspaceWindow {
 
     @Test func theRowStaysOpenUntilTheExitRaise() {
         let (dispatcher, _, updates) = makeDispatcher()
-        swipeIntoRow(dispatcher)
-        dispatcher.handle(frame(4, x: 0.39, y: 0.91))
+        raiseIntoRow(dispatcher)
+        dispatcher.handle(frame(4, x: 0.5, y: 0.71))
         // Lowered to just under fully raised: still open.
-        dispatcher.handle(frame(4, x: 0.39, y: 0.895))
+        dispatcher.handle(frame(4, x: 0.5, y: 0.69))
         #expect(last(updates)?.workspace == "1" && last(updates)?.level == .workspaces)
-        dispatcher.handle(frame(4, x: 0.39, y: 0.88))
+        dispatcher.handle(frame(4, x: 0.5, y: 0.68))
         #expect(last(updates)?.workspace == "1" && last(updates)?.level == .windows(selected: 10))
     }
 
@@ -146,7 +178,7 @@ private func window(_ id: Int, tracked: Bool = true) -> WorkspaceWindow {
     @Test func seekingAfterDroppingCountsFromThere() {
         let (dispatcher, runner, updates) = makeDispatcher()
         dropIntoOne(dispatcher)
-        dispatcher.handle(frame(4, x: 0.5, y: 0.88))
+        dispatcher.handle(frame(4, x: 0.61, y: 0.68))
         #expect(last(updates)?.level == .windows(selected: 11))
         dispatcher.handle(frame(0))
         #expect(runner.commands == [WorkspaceOverview.focusWindowCommand(11)])
@@ -155,9 +187,9 @@ private func window(_ id: Int, tracked: Bool = true) -> WorkspaceWindow {
     @Test func swipingUpAgainSeeksTheRowFromTheShownWorkspace() {
         let (dispatcher, runner, updates) = makeDispatcher()
         dropIntoOne(dispatcher)
-        dispatcher.handle(frame(4, x: 0.39, y: 0.91))
+        dispatcher.handle(frame(4, x: 0.5, y: 0.71))
         #expect(last(updates)?.workspace == "1" && last(updates)?.level == .workspaces)
-        dispatcher.handle(frame(4, x: 0.5, y: 0.91))
+        dispatcher.handle(frame(4, x: 0.61, y: 0.71))
         #expect(last(updates)?.workspace == "2")
         dispatcher.handle(frame(0))
         #expect(runner.commands.isEmpty)
@@ -165,10 +197,10 @@ private func window(_ id: Int, tracked: Bool = true) -> WorkspaceWindow {
 
     @Test func droppingIntoAnEmptyWorkspaceAndReleasingSwitchesToIt() {
         let (dispatcher, runner, updates) = makeDispatcher()
-        swipeIntoRow(dispatcher)
-        for f in [frame(4, x: 0.71, y: 0.91), frame(4, x: 0.71, y: 0.8)] { dispatcher.handle(f) }
+        raiseIntoRow(dispatcher)
+        for f in [frame(4, x: 0.83, y: 0.71), frame(4, x: 0.83, y: 0.6)] { dispatcher.handle(f) }
         #expect(last(updates)?.workspace == "4" && last(updates)?.level == .windows(selected: nil))
-        dispatcher.handle(frame(4, x: 0.9, y: 0.8))
+        dispatcher.handle(frame(4, x: 0.95, y: 0.6))
         #expect(last(updates)?.workspace == "4")
         dispatcher.handle(frame(0))
         #expect(runner.commands == [WorkspaceOverview.switchCommand(to: "4")])
@@ -176,11 +208,11 @@ private func window(_ id: Int, tracked: Bool = true) -> WorkspaceWindow {
 
     @Test func aRefreshBeforeTheOutlineMovesFollowsTheFocusedWindow() {
         let (dispatcher, _, updates) = makeDispatcher()
-        for f in [frame(4), frame(4, y: 0.72)] { dispatcher.handle(f) }
+        for f in [frame(4), frame(4, x: 0.61)] { dispatcher.handle(f) }
         var workspaces = Self.workspaces
         workspaces[1].focusedWindow = 20
         dispatcher.workspaces = workspaces
-        dispatcher.handle(frame(4, y: 0.73))
+        dispatcher.handle(frame(4, x: 0.61))
         #expect(last(updates)?.level == .windows(selected: 20))
     }
 

@@ -66,7 +66,6 @@ private func events(_ points: [(x: Double, y: Double)], aspect: Double = 1) -> [
         let last = try #require(peek(result.last ?? nil))
         #expect(last.fraction == 1)
         #expect(close(last.offset, 0.2))
-        #expect(close(last.raise, 0))
     }
 
     @Test func levelMovementAfterAnAngledSwipeUpSeeksLess() throws {
@@ -77,14 +76,13 @@ private func events(_ points: [(x: Double, y: Double)], aspect: Double = 1) -> [
         #expect(close(last.offset, 0.2 * cos(tilt)))
     }
 
-    @Test func swipeUpAtAnAngleRaisesAlongItsOwnUp() throws {
+    @Test func swipeUpAtAnAngleDoesNotSeekAsItGoesOnUp() throws {
         let start = (x: 0.5, y: 0.2)
         let result = events([
             start, moved(start.x, start.y, across: 0.1), moved(start.x, start.y, across: 0.25),
             moved(start.x, start.y, across: 0.4),
         ])
         let last = try #require(peek(result.last ?? nil))
-        #expect(close(last.raise, 1))
         #expect(abs(last.offset) < 1e-9)
     }
 
@@ -105,7 +103,6 @@ private func events(_ points: [(x: Double, y: Double)], aspect: Double = 1) -> [
         let result = events([(0.5, 0.3), (0.5, 0.4), (0.6, 0.4), (0.6, 0.55), (0.8, 0.55)])
         let last = try #require(peek(result.last ?? nil))
         #expect(close(last.offset, 0.3))
-        #expect(close(last.raise, 0))
     }
 
     @Test func anglesAreMeasuredOnTheTrackpadNotInFractions() throws {
@@ -118,7 +115,6 @@ private func events(_ points: [(x: Double, y: Double)], aspect: Double = 1) -> [
         let last = try #require(peek(result.last ?? nil))
         // 0.3 trackpad heights is 0.2 of its width.
         #expect(close(last.offset, 0.2))
-        #expect(close(last.raise, 0))
     }
 
     @Test func upOrSidewaysSplitsAt45DegreesOnTheTrackpad() {

@@ -64,20 +64,42 @@ private func window(_ id: Int) -> WorkspaceWindow {
         #expect(taps(frames, interval: 0.01) == [1, 5])
     }
 
-    @Test func swipingUpIntoTheRowAndBackTapsAtEachLevelAndStep() {
+    @Test func swipingUpTapsOnceAsTheRowIsFullyShown() {
         let frames = [
             frame(4),
+            frame(4, y: 0.6),  // fading in, on the row
             frame(4, y: 0.72),  // fully shown
-            frame(4, y: 0.91),  // the row opens
+            frame(4, y: 0.91),
             frame(4, x: 0.39, y: 0.91),  // workspace 1
-            frame(4, x: 0.39, y: 0.88),  // down into its windows
+        ]
+        #expect(taps(frames) == [2, 4])
+    }
+
+    @Test func raisingIntoTheRowAndBackTapsAtEachLevelAndStep() {
+        let frames = [
+            frame(4),
+            frame(4, x: 0.61),  // fully shown, on the windows
+            frame(4, x: 0.61, y: 0.71),  // the row opens
+            frame(4, x: 0.5, y: 0.71),  // workspace 1
+            frame(4, x: 0.5, y: 0.68),  // down into its windows
         ]
         #expect(taps(frames) == [1, 2, 3, 4])
     }
 
+    @Test func droppingFromASwipeUpIntoTheWindowsAndBackTaps() {
+        let frames = [frame(4), frame(4, y: 0.72), frame(4, y: 0.69), frame(4, y: 0.72)]
+        #expect(taps(frames) == [1, 2, 3])
+    }
+
     @Test func fadingOutAndBackDoesNotTapAgain() {
-        let frames = [frame(4), frame(4, y: 0.72), frame(4, y: 0.62), frame(4, y: 0.72)]
-        #expect(taps(frames) == [1])
+        let frames = [
+            frame(4),
+            frame(4, y: 0.72),  // fully shown, on the row
+            frame(4, y: 0.69),  // down into the windows
+            frame(4, y: 0.45),  // fading out
+            frame(4, y: 0.69),  // shown again, on the windows
+        ]
+        #expect(taps(frames) == [1, 2])
     }
 
     @Test func aRefreshMovingTheOutlineDoesNotTap() {
@@ -87,12 +109,12 @@ private func window(_ id: Int) -> WorkspaceWindow {
         let taps = Taps()
         dispatcher.onHaptic = { _ in taps.frames.append(0) }
         dispatcher.handle(TouchFrame(timestamp: 0, touches: frame(4).touches))
-        dispatcher.handle(TouchFrame(timestamp: 0.1, touches: frame(4, y: 0.72).touches))
+        dispatcher.handle(TouchFrame(timestamp: 0.1, touches: frame(4, x: 0.61).touches))
         #expect(taps.frames.count == 1)
         var workspaces = Self.workspaces
         workspaces[1].focusedWindow = 20
         dispatcher.workspaces = workspaces
-        dispatcher.handle(TouchFrame(timestamp: 0.2, touches: frame(4, y: 0.73).touches))
+        dispatcher.handle(TouchFrame(timestamp: 0.2, touches: frame(4, x: 0.61).touches))
         guard case .show(_, _, let level, _, _) = updates.values.last else {
             Issue.record("Overlay not shown")
             return

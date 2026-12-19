@@ -19,12 +19,14 @@ public enum IndicatorUpdate: Equatable, Sendable {
 /// display. It has two levels: previews of one workspace's windows along the bottom, and a row
 /// of workspaces above them.
 ///
-/// A swipe opens the windows level on the focused workspace, with its focused window outlined,
-/// and sideways movement, in the direction `Settings.naturalScroll` says, outlines its
-/// neighbours. Swiping on up opens the workspace row, outlining the workspace whose windows
-/// were shown; sideways movement then seeks workspaces, and the previews below follow the
-/// outline. Swiping back down until the raise falls below `rowExitRaise` drops the outline
-/// into the outlined workspace's windows.
+/// A sideways swipe opens the windows level on the focused workspace, with its focused window
+/// outlined, and sideways movement, in the direction `Settings.naturalScroll` says, outlines
+/// its neighbours. Swiping on up opens the workspace row, outlining the workspace whose
+/// windows were shown; sideways movement then seeks workspaces, and the previews below follow
+/// the outline. Swiping back down until the raise falls below `rowExitRaise` drops the outline
+/// into the outlined workspace's windows. A swipe up opens onto the row directly, on the
+/// focused workspace, with the windows below fading in at the same time; once it is fully
+/// shown, swiping down drops into the windows the same way.
 ///
 /// Releasing on the windows level focuses the outlined window, unless it is the one the
 /// outline started on in the focused workspace, when nothing runs; on an empty workspace it
@@ -167,7 +169,7 @@ public final class GestureDispatcher {
                 .show(
                     progress: fraction, workspace: result.workspace, level: result.level, raise: raise,
                     carrying: carrying))
-            show(result, fraction: fraction, device: device, timestamp: frame.timestamp)
+            show(result, fraction: fraction, device: device, timestamp: frame.timestamp, carrying: carrying != nil)
         case .peekReleased:
             if carry?.device == device {
                 // The overlay stays up until the click is released.
@@ -266,8 +268,9 @@ public final class GestureDispatcher {
     /// Notes what a frame showed and taps if it differs from the last in a way the fingers
     /// should feel: the overlay fully shown for the first time, the outline moved by the
     /// fingers, or the outline gone between the windows and the row. A refresh moving the
-    /// outline, or fingers pushing past the end of a row, does not tap.
-    private func show(_ result: Seek, fraction: Double, device: Int, timestamp: Double) {
+    /// outline, or fingers pushing past the end of a row, does not tap. A swipe up, which
+    /// opens onto the row, taps once, when fully shown; a carry taps as soon as the row opens.
+    private func show(_ result: Seek, fraction: Double, device: Int, timestamp: Double, carrying: Bool) {
         let outline: Outline =
             switch result.level {
             case .windows(let selected): .window(selected)
@@ -286,7 +289,7 @@ public final class GestureDispatcher {
             taps =
                 current.hasBeenFull != previous.hasBeenFull || current.outline.isRow != previous.outline.isRow || moved
         } else {
-            taps = current.hasBeenFull || current.outline.isRow
+            taps = current.hasBeenFull || (carrying && current.outline.isRow)
         }
         guard taps, settings.hapticFeedback else { return }
         if let last = lastTaps[device], timestamp - last < Self.minimumTapInterval { return }

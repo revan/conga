@@ -23,8 +23,9 @@ public struct Settings: Equatable, Sendable {
     /// How much faster sideways movement moves the workspace overlay's selection further.
     /// 0 is one workspace per `WorkspaceSeeker.step` at any speed.
     public var workspaceAcceleration = 1.5
-    /// Fraction of trackpad height that swiping on up, once the window previews are fully
-    /// shown, takes to open the workspace row above them. Stored under its old name,
+    /// Fraction of trackpad height that swiping on up, once a sideways swipe has shown the
+    /// window previews fully, takes to open the workspace row above them (a swipe up opens it
+    /// at once). Stored under its old name,
     /// `windowSwitcherFraction`, from when the levels were the other way round.
     public var workspaceRowFraction = 0.15
     /// When set, the workspace overlay shows only the lowest-numbered empty workspace on each

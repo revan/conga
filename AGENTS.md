@@ -1,7 +1,7 @@
 # Conga
 
 A macOS menu bar app for switching AeroSpace windows and workspaces with a four-finger
-trackpad swipe. Swiping four fingers sideways or up fades in large previews of the focused
+trackpad swipe. Swiping four fingers sideways fades in large previews of the focused
 workspace's windows along the bottom of the screen, the focused window outlined; moving the
 fingers sideways moves the outline along them, and lifting focuses the outlined window. A
 sideways swipe released before the previews are fully shown, or swiped back, cancels.
@@ -9,7 +9,9 @@ Swiping on up opens a glass row of squares above the previews, one per numbered 
 workspace, each showing previews of its windows with the workspace number over them. The
 outline moves up to the focused workspace, moving sideways moves it along the row while the
 previews below show the outlined workspace's windows, and lifting switches to it;
-swiping back down drops the outline into those windows. Swiping while a click is held on a
+swiping back down drops the outline into those windows. Swiping four fingers up opens
+straight onto the row, the outline on the focused workspace, with the previews below fading
+in at the same time. Swiping while a click is held on a
 window carries that window instead: the row opens at once, and releasing the click moves the
 window to the outlined workspace.
 
@@ -122,7 +124,8 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   so five fingers put down together never swipe.
 - **Up is a direction, down is not.** A swipe up locks the same way, when it has moved further
   up than sideways on the trackpad (by distance, using `aspect`, so the split is at 45°), and is reported as `.peek`,
-  fading in between the same start and trigger distances, as fractions of trackpad height.
+  fading in between the same start and trigger distances, as fractions of trackpad height,
+  with `raise` 1 while it does: it opens onto the workspace row (see **Two levels**).
   Fingers moving up are a swipe up whatever `naturalScroll` says. A swipe down cancels the
   gesture; once a sideways swipe is recognised, vertical movement is ignored until it passes
   its trigger, after which it only raises the overlay towards the workspace row.
@@ -130,7 +133,7 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   seek, every frame is read along axes turned to the angle of the swipe that got it there
   (`GestureAxes`): "sideways" and "up" below, from here on, mean those axes. A swipe up
   20° counter-clockwise of the trackpad's up seeks along a sideways turned 20°
-  counter-clockwise, and raises along its own up. A swipe up takes its angle from its start
+  counter-clockwise; a sideways swipe raises along its own up. A swipe up takes its angle from its start
   to where it locked, refined by the frames that move it mostly up until it is fully shown
   (frames that seek do not turn it); a sideways swipe takes its angle from its start to its
   trigger, so vertical drift before the trigger, ignored otherwise, sets its slant. The tilt
@@ -143,7 +146,7 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   how far up the swipe is, so seeking with a hand that is not level does not fade the overlay;
   moving mostly down still does.
 - **Fading out is not seeking.** Once a swipe up has shown the overlay fully, swiping back
-  down fades it out, and while it is fading sideways movement does not move the outline, so
+  down, past the windows level (see **Two levels**), fades it out, and while it is fading sideways movement does not move the outline, so
   the selection never changes out of sight. Moving `GestureRecognizer.restoreDistance` (2% of
   trackpad width) sideways in frames that move more sideways than vertically shows it fully
   again, as if the fingers were at the trigger: seeking carries on, counting that movement so
@@ -163,7 +166,8 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   on: once per gesture when the overlay is first fully shown (a sideways swipe's trigger,
   from which lifting acts rather than cancels), when the fingers move the outline to another
   window or workspace, and when the outline moves between the windows and the workspace row,
-  including a carry opening the row. A step counts only when the seeker's step count changes
+  including a carry opening the row. A swipe up, which is on the row from its first frame,
+  taps once, when fully shown, not also for the row. A step counts only when the seeker's step count changes
   (`RowSeeker.steps`), so a refresh moving the outline does not tap, nor do fingers pushing
   past the end of a row. Taps on one trackpad are at least
   `GestureDispatcher.minimumTapInterval` (30 ms, by frame timestamps) apart, so an
@@ -273,7 +277,7 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   `aerospace move-node-to-workspace --window-id <id> --focus-follows-window <name>`, unless
   the outline is on the window's own workspace; releasing it with the fingers down, or a
   sideways swipe cancelled before the trigger, leaves the window where it is.
-- **Two levels.** The overlay starts on the windows level: previews of the focused workspace's
+- **Two levels.** A sideways swipe starts on the windows level: previews of the focused workspace's
   windows in one row along the bottom, centred on the screen and shrunk to fit it, with the
   focused window (`Workspace.focusedWindow`, from `aerospace list-windows --focused`), or else
   the first, outlined. A window with no preview gets a glass card behind its name, as it has
@@ -282,12 +286,20 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   same window by ID as the list changes. While the overlay can seek, vertical travel keeps
   counting (only frames that move more up or down than sideways, as for a swipe up) and is
   reported as `raise`, 0 to 1 over `Settings.workspaceRowFraction` of trackpad height (stored
-  under its old key, `windowSwitcherFraction`). Both directions leave the indicator start
-  distance of slack first, so overshooting the previews does not start it: a swipe up raises
-  from the trigger plus that distance, a sideways swipe from that distance of upward travel
-  after its trigger. Swiping down lowers it, and below zero a swipe up fades as before while a
-  sideways one stays open. While it rises sideways movement still seeks windows, leaving the
-  raise where it is. The row of squares, above the previews, fades in over the raise's last
+  under its old key, `windowSwitcherFraction`), from the indicator start distance of upward
+  travel after its trigger, so overshooting the previews does not start it. Swiping down
+  lowers it, and below zero the overlay stays open. While it rises sideways movement still
+  seeks windows, leaving the raise where it is. A swipe up skips the windows level: its
+  `raise` is 1 from its first frame, so the row is fully opaque and the outline on the
+  focused workspace's square as the whole overlay, row and previews together, fades in;
+  lifting on the focused workspace changes nothing. Once it is fully shown its travel is put
+  at the trigger plus the indicator start distance plus `workspaceRowFraction`, and capped
+  there, so swiping down lowers the raise at once, by the same scale as a sideways swipe
+  raises it: below `rowExitRaise` the outline drops into the outlined workspace's windows,
+  on its focused window, where lifting on the focused workspace again changes nothing.
+  Swiping on down past the indicator start distance below that reaches the trigger, and only
+  then does the overlay fade out (see **Fading out is not seeking**; showing it again by
+  moving sideways lands on the windows). The row of squares, above the previews, fades in over the raise's last
   stretch, as long as the overlay fades in over on a swipe up (trigger minus indicator start,
   capped at the raise; `Settings.rowOpacity`), sliding up 16 points as it does. At 1 the row opens: the outline slides up to the square of the
   workspace whose windows were shown, and sideways movement seeks workspaces with a
@@ -298,7 +310,7 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   first, seeking from there. Lifting on the row runs `aerospace workspace <name>` (not
   configurable), unless the outline is on the focused workspace. Lifting on the windows level
   runs `aerospace focus --window-id <id>`, which also switches workspace, unless the outline
-  is on the window it started on in the focused workspace, so a stray swipe up changes
+  is on the window it started on in the focused workspace, so a stray swipe changes
   nothing; on an empty workspace it switches to the workspace, if not focused.
 - **Untracked windows.** Some popups and dialogs are not managed by AeroSpace, so its CLI
   neither lists nor focuses them, and they can end up hidden behind windows it does manage.

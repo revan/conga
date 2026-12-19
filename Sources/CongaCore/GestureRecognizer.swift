@@ -19,10 +19,10 @@ public struct GestureThresholds: Equatable, Sendable {
     public var trigger: Double
     /// Travel at which the overlay is fully shown by a sideways swipe, and seeking starts.
     public var sidewaysTrigger: Double
-    /// Further vertical travel, once the overlay is fully shown, that raises it into the
-    /// workspace row; nil for none. Both directions leave `lowerBound` of slack first, so
-    /// overshooting the overlay does not start raising it: a swipe up counts from `trigger`
-    /// plus `lowerBound`, a sideways swipe from `lowerBound` of upward travel after its trigger.
+    /// Further vertical travel, once a sideways swipe is fully shown, that raises it into the
+    /// workspace row; nil for no row. It leaves `lowerBound` of slack first, so overshooting
+    /// the trigger does not start raising it. A swipe up opens onto the row at once, and
+    /// swiping down this far, plus `lowerBound`, takes it back to the trigger.
     public var raise: Double?
 
     public init(lowerBound: Double, trigger: Double, sidewaysTrigger: Double? = nil, raise: Double? = nil) {
@@ -57,10 +57,12 @@ public struct GestureThresholds: Equatable, Sendable {
 /// vertically, shows the overlay fully again, as if the fingers were at the trigger: seeking
 /// carries on, counting that movement, and swiping down fades it out anew.
 ///
-/// Swiping on up while the overlay can seek raises it towards the workspace row, reported
-/// as `raise`: a swipe up past its trigger, a sideways swipe past its trigger and then up past
-/// the lower bound. Only frames that move more vertically than sideways count, and swiping
-/// down lowers it again.
+/// A swipe up opens onto the workspace row: its `raise` is 1 while it fades in, so the row and
+/// the previews below it fade in together. Once it is fully shown, swiping down lowers the
+/// raise, over the same distance as a sideways swipe raises it, and only below that fades the
+/// overlay out; movement up beyond the fully raised point is not counted. A sideways swipe past
+/// its trigger raises the overlay towards the row by swiping on up past the lower bound. Only
+/// frames that move more vertically than sideways count, and swiping down lowers it again.
 ///
 /// Touches the framework labels as a palm are dropped before anything else, so a palm resting
 /// on the trackpad neither counts as a finger nor stops four fingers starting a gesture.
@@ -214,8 +216,9 @@ public struct GestureRecognizer: Sendable {
                 }
                 let axes = GestureAxes(up: dx * aspect, dy)
                 lastAxes = axes
-                let travel = axes.split(dx * aspect, dy).across
+                var travel = axes.split(dx * aspect, dy).across
                 let shown = travel >= thresholds.trigger
+                if shown, let top = Self.rowTop(thresholds) { travel = top }
                 let seeking = Seeking(
                     offset: 0, lastX: x, lastY: y, isUp: true, shown: shown, drift: 0, axes: axes,
                     reach: shown ? nil : (dx * aspect, dy))
@@ -256,8 +259,13 @@ public struct GestureRecognizer: Sendable {
                     seeking.drift = 0
                 }
                 if travel >= thresholds.trigger {
+                    if seeking.isUp && !seeking.shown, let top = Self.rowTop(thresholds) { travel = top }
                     seeking.shown = true
                     seeking.reach = nil
+                }
+                if seeking.isUp && seeking.shown, let top = Self.rowTop(thresholds) {
+                    // Any further up is lost, so that swiping down drops out of the row at once.
+                    travel = min(travel, top)
                 }
                 seeking.lastX = x
                 seeking.lastY = y
@@ -317,11 +325,20 @@ public struct GestureRecognizer: Sendable {
         isUp ? fraction(of: travel, thresholds: thresholds) : 1
     }
 
-    /// How far a seeking gesture's vertical travel has raised the overlay towards the
-    /// workspace row.
-    private func raise(of travel: Double, isUp: Bool, thresholds: GestureThresholds) -> Double {
+    /// The vertical travel at which a swipe up is fully raised into the workspace row, where
+    /// it is put once fully shown; nil for no row. Below it the raise falls, until the
+    /// trigger plus the lower bound, and below the trigger the overlay fades.
+    private static func rowTop(_ thresholds: GestureThresholds) -> Double? {
+        thresholds.raise.map { thresholds.trigger + thresholds.lowerBound + $0 }
+    }
+
+    /// How far a seeking gesture has raised the overlay towards the workspace row: a swipe up
+    /// is on it while fading in, and once shown lowers from it as the fingers come down; a
+    /// sideways swipe rises by its vertical travel.
+    private func raise(of travel: Double, seeking: Seeking, thresholds: GestureThresholds) -> Double {
         guard let span = thresholds.raise else { return 0 }
-        let start = isUp ? thresholds.trigger + thresholds.lowerBound : thresholds.lowerBound
+        if seeking.isUp && !seeking.shown { return 1 }
+        let start = seeking.isUp ? thresholds.trigger + thresholds.lowerBound : thresholds.lowerBound
         return fraction(of: travel, lowerBound: start, trigger: start + span)
     }
 
@@ -329,7 +346,7 @@ public struct GestureRecognizer: Sendable {
         .peek(
             fraction: seekingFraction(of: travel, isUp: seeking.isUp, thresholds: thresholds),
             offset: seeking.offset,
-            raise: raise(of: travel, isUp: seeking.isUp, thresholds: thresholds)
+            raise: raise(of: travel, seeking: seeking, thresholds: thresholds)
         )
     }
 

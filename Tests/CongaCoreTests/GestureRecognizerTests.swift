@@ -436,30 +436,37 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
         #expect(events([frame(4, x: 0.2), frame(4, x: 0.75), frame(0)], thresholds: custom).last == .peekReleased)
     }
 
-    @Test func swipingUpPastTheTriggerRaisesTowardsTheWorkspaceRow() throws {
-        let result = events(
-            [frame(4), frame(4, y: 0.6), frame(4, y: 0.8), frame(4, y: 0.95), frame(4, y: 0.99)], thresholds: raising)
-        try #require(result.count == 4)
-        #expect(close(peek(result[0]), 1.0 / 3) && raise(result[0]) == 0)
-        #expect(peek(result[1]) == 1 && close(raise(result[1]), 1.0 / 3))
+    @Test func swipingUpOpensOntoTheWorkspaceRow() throws {
+        let result = events([frame(4), frame(4, y: 0.6), frame(4, y: 0.8), frame(4, y: 0.99)], thresholds: raising)
+        try #require(result.count == 3)
+        #expect(close(peek(result[0]), 1.0 / 3) && raise(result[0]) == 1)
+        #expect(peek(result[1]) == 1 && raise(result[1]) == 1)
         #expect(peek(result[2]) == 1 && raise(result[2]) == 1)
-        #expect(raise(result[3]) == 1)
     }
 
-    @Test func swipingDownLowersTheRaiseThenFadesTheOverlay() throws {
+    @Test func swipingDownFromASwipeUpLowersTheRaiseThenFadesTheOverlay() throws {
         let result = events(
             [
-                frame(4), frame(4, y: 0.6), frame(4, y: 0.95), frame(4, y: 0.8), frame(4, y: 0.6), frame(4, y: 0.5),
-                frame(0),
+                frame(4), frame(4, y: 0.6), frame(4, y: 0.95), frame(4, y: 0.93), frame(4, y: 0.79), frame(4, y: 0.7),
+                frame(4, y: 0.55), frame(0),
             ],
             thresholds: raising
         )
-        try #require(result.count == 6)
-        #expect(raise(result[1]) == 1)
-        #expect(peek(result[2]) == 1 && close(raise(result[2]), 1.0 / 3))
-        #expect(close(peek(result[3]), 1.0 / 3) && raise(result[3]) == 0)
-        #expect(peek(result[4]) == 0)
+        try #require(result.count == 7)
+        #expect(close(peek(result[0]), 1.0 / 3) && raise(result[0]) == 1)
+        // Fully shown, and the travel beyond it is not counted: coming down lowers at once.
+        #expect(peek(result[1]) == 1 && raise(result[1]) == 1)
+        #expect(peek(result[2]) == 1 && close(raise(result[2]), 13.0 / 15))
+        #expect(peek(result[3]) == 1 && raise(result[3]) == 0)
+        #expect(close(peek(result[4]), 2.0 / 3) && raise(result[4]) == 0)
+        #expect(peek(result[5]) == 0)
         #expect(result.last == .cancelled)
+    }
+
+    @Test func aSwipeUpShownAtOnceIsFullyRaised() {
+        let result = events([frame(4), frame(4, y: 0.75), frame(4, y: 0.74)], thresholds: raising)
+        #expect(peek(result[0]) == 1 && raise(result[0]) == 1)
+        #expect(close(raise(result[1]) ?? 0, 14.0 / 15))
     }
 
     @Test func swipingUpAfterTheSidewaysTriggerRaises() throws {
@@ -480,10 +487,10 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
 
     @Test func sidewaysMovementWhileRaisingKeepsTheRaise() throws {
         let result = events(
-            [frame(4), frame(4, y: 0.6), frame(4, y: 0.8), frame(4, x: 0.7, y: 0.8)], thresholds: raising)
+            [frame(4), frame(4, x: 0.61), frame(4, x: 0.61, y: 0.6), frame(4, x: 0.81, y: 0.6)], thresholds: raising)
         try #require(result.count == 3)
         #expect(close(raise(result[1]), 1.0 / 3))
-        #expect(peek(result[2]) == 1 && close(raise(result[2]), 1.0 / 3) && close(offset(result[2]), 0.2))
+        #expect(peek(result[2]) == 1 && close(raise(result[2]), 1.0 / 3) && close(offset(result[2]), 0.21))
     }
 
     @Test func mostlySidewaysFramesDoNotRaise() {
@@ -503,11 +510,6 @@ private func isPeek(_ event: GestureEvent, _ fraction: Double, offset expected: 
         #expect(raise(result[2]) == 1)
         #expect(peek(result[3]) == 1 && raise(result[3]) == 0)
         #expect(result.last == .peekReleased)
-    }
-
-    @Test func overshootingTheSwipeUpTriggerDoesNotRaise() {
-        let result = events([frame(4), frame(4, y: 0.6), frame(4, y: 0.74)], thresholds: raising)
-        #expect(peek(result.last) == 1 && raise(result.last) == 0)
     }
 
     @Test func noRaiseWithoutAWorkspaceRow() {

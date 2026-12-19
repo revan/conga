@@ -69,7 +69,7 @@ private final class RecordingRunner: CommandRunning {
         dispatcher.workspaces = Self.workspaces
         for f in [frame(4), frame(4, y: 0.52), frame(4, y: 0.72), frame(0)] { dispatcher.handle(f) }
         #expect(runner.commands.isEmpty)
-        #expect(updates() == [.show(progress: 1, workspace: "2", level: .windows(selected: nil)), .hide])
+        #expect(updates() == [.show(progress: 1, workspace: "2", level: .workspaces, raise: 1), .hide])
     }
 
     @Test func seekingTheRowAndReleasingSwitches() {
@@ -134,7 +134,7 @@ private final class RecordingRunner: CommandRunning {
         let (dispatcher, runner, updates) = makeDispatcher()
         for f in intoRow + [frame(4, x: 0.8, y: 0.91), frame(0)] { dispatcher.handle(f) }
         #expect(runner.commands.isEmpty)
-        #expect(updates().first == .show(progress: 1, workspace: nil, level: .windows(selected: nil)))
+        #expect(updates().first == .show(progress: 1, workspace: nil, level: .workspaces, raise: 1))
     }
 
     @Test func trackpadsAreTrackedIndependently() {
