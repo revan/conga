@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dispatcher.onIndicatorUpdate = { [weak self] in self?.apply($0) }
         dispatcher.carryWindow = { [weak self] in self?.windowToCarry() }
         dispatcher.focusUntrackedWindow = { window in UntrackedWindows.focus(window.id) }
+        dispatcher.onHaptic = { [monitor] device in monitor.tap(device: device) }
         // Asked for here, once, rather than in the middle of a gesture. Without it the
         // overlay shows window names instead of previews.
         CGRequestScreenCaptureAccess()

@@ -21,6 +21,7 @@ import Testing
             #expect(settings.workspaceAcceleration == 1.5)
             #expect(settings.workspaceRowFraction == 0.15)
             #expect(!settings.hideDuplicateEmptyWorkspaces)
+            #expect(settings.hapticFeedback)
         }
     }
 
@@ -33,6 +34,7 @@ import Testing
             settings.workspaceAcceleration = 3.5
             settings.workspaceRowFraction = 0.25
             settings.hideDuplicateEmptyWorkspaces = true
+            settings.hapticFeedback = false
             store.save(settings)
             #expect(store.load() == settings)
         }

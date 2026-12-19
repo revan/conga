@@ -39,6 +39,7 @@ private struct SettingsView: View {
         Form {
             Section {
                 Toggle("Natural scrolling", isOn: $model.settings.naturalScroll)
+                Toggle("Haptic feedback", isOn: $model.settings.hapticFeedback)
             }
 
             Section {

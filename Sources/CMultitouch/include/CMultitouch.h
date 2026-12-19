@@ -56,5 +56,17 @@ void MTRegisterContactFrameCallback(MTDeviceRef device, MTContactCallbackFunctio
 void MTUnregisterContactFrameCallback(MTDeviceRef device, MTContactCallbackFunction callback);
 int MTDeviceStart(MTDeviceRef device, int mode);
 int MTDeviceStop(MTDeviceRef device);
+OSStatus MTDeviceGetDeviceID(MTDeviceRef device, uint64_t *deviceID);
+
+// The trackpad's haptic actuator, found by the device ID above. `actuationID` picks a
+// waveform, measured by touch with `--haptic-test`: 1 is the lightest. The three trailing
+// arguments are not understood and are passed as zero.
+typedef CFTypeRef MTActuatorRef;
+MTActuatorRef MTActuatorCreateFromDeviceID(uint64_t deviceID);
+OSStatus MTActuatorOpen(MTActuatorRef actuator);
+OSStatus MTActuatorClose(MTActuatorRef actuator);
+bool MTActuatorIsOpen(MTActuatorRef actuator);
+OSStatus MTActuatorActuate(MTActuatorRef actuator, int32_t actuationID, uint32_t unknown1, float unknown2,
+                           float unknown3);
 
 #endif

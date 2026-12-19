@@ -390,14 +390,20 @@ public struct RowSeeker: Sendable {
 
     /// The index that the last offset selects among `count` items, counting from `start`.
     public func selection(count: Int, start: Int?) -> Int? {
-        guard let limits = Self.limits(count: count, start: start) else { return nil }
-        let steps = min(max(rawSteps, limits.lowerBound), limits.upperBound)
+        guard let steps = steps(count: count, start: start) else { return nil }
         if let start {
             return min(start, count - 1) + steps
         }
         // Nothing to start from: come in from the end the fingers left.
         if steps == 0 { return nil }
         return steps > 0 ? steps - 1 : count + steps
+    }
+
+    /// How many items along the row the last offset has moved the selection, held within the
+    /// row; nil when it is empty. Only the fingers change it, not the row changing under them.
+    public func steps(count: Int, start: Int?) -> Int? {
+        guard let limits = Self.limits(count: count, start: start) else { return nil }
+        return min(max(rawSteps, limits.lowerBound), limits.upperBound)
     }
 
     private var rawSteps: Int {
@@ -458,6 +464,11 @@ public struct WorkspaceSeeker: Sendable {
     /// The workspace that the last offset selects among `workspaces`.
     public func selection(in workspaces: [Workspace]) -> Workspace? {
         row.selection(count: workspaces.count, start: start(in: workspaces)).map { workspaces[$0] }
+    }
+
+    /// How many workspaces along the row the last offset has moved the selection.
+    public func steps(in workspaces: [Workspace]) -> Int? {
+        row.steps(count: workspaces.count, start: start(in: workspaces))
     }
 
     private func start(in workspaces: [Workspace]) -> Int? {

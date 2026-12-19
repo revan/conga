@@ -39,6 +39,9 @@ public final class GestureDispatcher {
     /// How far the raise has to fall, once the workspace row is open, to drop back to the
     /// windows. Below 1, so that jitter at the top does not switch back and forth.
     public static let rowExitRaise = 0.9
+    /// The shortest time, in seconds, between two taps on one trackpad. An accelerated swipe
+    /// can step every frame, and a tap every frame feels like a buzz.
+    public static let minimumTapInterval = 0.03
 
     public var settings: Settings
 
@@ -47,6 +50,12 @@ public final class GestureDispatcher {
     public var workspaces: [Workspace] = []
 
     public var onIndicatorUpdate: ((IndicatorUpdate) -> Void)?
+
+    /// Asked to tap the trackpad with this device identifier, while fingers are on it: when the
+    /// overlay is first fully shown, when the fingers move the outline to another window or
+    /// workspace, and when the outline moves between the windows and the workspace row. Never
+    /// with `Settings.hapticFeedback` off.
+    public var onHaptic: ((Int) -> Void)?
 
     /// Asked once per held click, when four more fingers come down: the ID of the window to
     /// carry, or nil to treat the swipe as an ordinary one. Whoever answers neutralises the click.
@@ -83,6 +92,33 @@ public final class GestureDispatcher {
         case workspaces(WorkspaceSeeker)
     }
 
+    /// What the outline is on.
+    private enum Outline: Equatable {
+        case window(Int?)
+        case workspace(String?)
+
+        var isRow: Bool {
+            if case .workspace = self { true } else { false }
+        }
+    }
+
+    /// What a frame showed, to tell from the next whether to tap.
+    private struct Shown {
+        var outline: Outline
+        /// How many steps the fingers have moved the outline on this level; nil for none to take.
+        var steps: Int?
+        /// The overlay has been fully shown during this gesture.
+        var hasBeenFull: Bool
+    }
+
+    /// What `seek` arrived at: the workspace whose windows are shown, the level, and how far
+    /// the fingers have moved the outline on it.
+    private struct Seek {
+        var workspace: String?
+        var level: OverlayLevel
+        var steps: Int?
+    }
+
     private let runner: any CommandRunning
     private var recognizers: [Int: GestureRecognizer] = [:]
     private var levels: [Int: Level] = [:]
@@ -93,6 +129,9 @@ public final class GestureDispatcher {
     private var anchors: [Int: Set<Int>] = [:]
     private var click: Click?
     private var carry: Carry?
+    private var shown: [Int: Shown] = [:]
+    /// When each trackpad was last tapped, in frame timestamps.
+    private var lastTaps: [Int: Double] = [:]
 
     public init(settings: Settings, runner: any CommandRunning) {
         self.settings = settings
@@ -122,10 +161,13 @@ public final class GestureDispatcher {
             // A carried window goes to a workspace, not a window: the row is all there is.
             let raise = carry == nil ? raise : 1
             let offset = settings.naturalScroll ? -offset : offset
-            let (workspace, level) = seek(
+            let result = seek(
                 device: device, offset: offset, timestamp: frame.timestamp, raise: raise, carrying: carrying != nil)
             onIndicatorUpdate?(
-                .show(progress: fraction, workspace: workspace, level: level, raise: raise, carrying: carrying))
+                .show(
+                    progress: fraction, workspace: result.workspace, level: result.level, raise: raise,
+                    carrying: carrying))
+            show(result, fraction: fraction, device: device, timestamp: frame.timestamp)
         case .peekReleased:
             if carry?.device == device {
                 // The overlay stays up until the click is released.
@@ -138,10 +180,12 @@ public final class GestureDispatcher {
                 return
             }
             onIndicatorUpdate?(.hide)
+            shown[device] = nil
             release(levels.removeValue(forKey: device))
         case .cancelled:
             if carry?.device == device { carry = nil }
             levels[device] = nil
+            shown[device] = nil
             onIndicatorUpdate?(.hide)
         case nil:
             break
@@ -152,14 +196,14 @@ public final class GestureDispatcher {
     /// leaving the workspace row as it passes, and returns the workspace shown and the level.
     private func seek(
         device: Int, offset: Double, timestamp: Double, raise: Double, carrying: Bool
-    ) -> (String?, OverlayLevel) {
+    ) -> Seek {
         let acceleration = settings.workspaceAcceleration
         switch levels[device] {
         case .workspaces(var seeker):
             if carrying || raise >= Self.rowExitRaise {
                 let selected = seeker.select(offset: offset, timestamp: timestamp, in: workspaces)
                 levels[device] = .workspaces(seeker)
-                return (selected?.name, .workspaces)
+                return Seek(workspace: selected?.name, level: .workspaces, steps: seeker.steps(in: workspaces))
             }
             // Down into the outlined workspace's windows, seeking from here.
             let windows = Windows(
@@ -174,13 +218,13 @@ public final class GestureDispatcher {
                 acceleration: acceleration, from: windows.workspace, startingAt: offset, timestamp: timestamp)
             let selected = seeker.select(offset: offset, timestamp: timestamp, in: workspaces)
             levels[device] = .workspaces(seeker)
-            return (selected?.name, .workspaces)
+            return Seek(workspace: selected?.name, level: .workspaces, steps: seeker.steps(in: workspaces))
         case nil:
             if carrying {
                 var seeker = WorkspaceSeeker(acceleration: acceleration)
                 let selected = seeker.select(offset: offset, timestamp: timestamp, in: workspaces)
                 levels[device] = .workspaces(seeker)
-                return (selected?.name, .workspaces)
+                return Seek(workspace: selected?.name, level: .workspaces, steps: seeker.steps(in: workspaces))
             }
             // On the windows, or straight through them if the first frame is already raised.
             levels[device] = .windows(
@@ -194,7 +238,7 @@ public final class GestureDispatcher {
     /// Selects one of the windows level's windows for fingers at `offset`.
     private func seekWindows(
         _ windows: Windows, device: Int, offset: Double, timestamp: Double
-    ) -> (String?, OverlayLevel) {
+    ) -> Seek {
         var windows = windows
         if windows.workspace == nil, let focused = workspaces.first(where: \.isFocused) {
             // The focused workspace has just become known: seek its windows from here.
@@ -204,7 +248,7 @@ public final class GestureDispatcher {
         }
         guard let workspace = windows.workspace.flatMap({ name in workspaces.first { $0.name == name } }) else {
             levels[device] = .windows(windows)
-            return (windows.workspace, .windows(selected: nil))
+            return Seek(workspace: windows.workspace, level: .windows(selected: nil))
         }
         let start = startIndex(of: windows, in: workspace)
         let index = windows.seeker.select(
@@ -214,7 +258,40 @@ public final class GestureDispatcher {
             windows.start = workspace.windows[start].id
         }
         levels[device] = .windows(windows)
-        return (workspace.name, .windows(selected: index.map { workspace.windows[$0].id }))
+        return Seek(
+            workspace: workspace.name, level: .windows(selected: index.map { workspace.windows[$0].id }),
+            steps: windows.seeker.steps(count: workspace.windows.count, start: start))
+    }
+
+    /// Notes what a frame showed and taps if it differs from the last in a way the fingers
+    /// should feel: the overlay fully shown for the first time, the outline moved by the
+    /// fingers, or the outline gone between the windows and the row. A refresh moving the
+    /// outline, or fingers pushing past the end of a row, does not tap.
+    private func show(_ result: Seek, fraction: Double, device: Int, timestamp: Double) {
+        let outline: Outline =
+            switch result.level {
+            case .windows(let selected): .window(selected)
+            case .workspaces: .workspace(result.workspace)
+            }
+        let previous = shown[device]
+        let current = Shown(
+            outline: outline, steps: result.steps, hasBeenFull: (previous?.hasBeenFull ?? false) || fraction >= 1)
+        shown[device] = current
+
+        let taps: Bool
+        if let previous {
+            let moved =
+                current.outline != previous.outline && current.steps != nil && previous.steps != nil
+                && current.steps != previous.steps
+            taps =
+                current.hasBeenFull != previous.hasBeenFull || current.outline.isRow != previous.outline.isRow || moved
+        } else {
+            taps = current.hasBeenFull || current.outline.isRow
+        }
+        guard taps, settings.hapticFeedback else { return }
+        if let last = lastTaps[device], timestamp - last < Self.minimumTapInterval { return }
+        lastTaps[device] = timestamp
+        onHaptic?(device)
     }
 
     /// The index the outline counts from among `workspace`'s windows: the window it started
@@ -283,6 +360,7 @@ public final class GestureDispatcher {
             recognizers[carry.device]?.end()
         }
         levels[carry.device] = nil
+        shown[carry.device] = nil
         onIndicatorUpdate?(.hide)
     }
 }

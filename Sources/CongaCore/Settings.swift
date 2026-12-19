@@ -31,6 +31,8 @@ public struct Settings: Equatable, Sendable {
     /// monitor (and the focused one), not every empty numbered workspace. Never while a
     /// window is carried (see `hidesDuplicateEmptyWorkspaces(carrying:)`).
     public var hideDuplicateEmptyWorkspaces = false
+    /// Tap the trackpad as the overlay is fully shown and as the outline moves.
+    public var hapticFeedback = true
 
     public init() {}
 
@@ -87,6 +89,7 @@ public final class SettingsStore {
         static let workspaceAcceleration = "workspaceAcceleration"
         static let workspaceRowFraction = "windowSwitcherFraction"
         static let hideDuplicateEmptyWorkspaces = "hideDuplicateEmptyWorkspaces"
+        static let hapticFeedback = "hapticFeedback"
     }
 
     private let defaults: UserDefaults
@@ -111,6 +114,7 @@ public final class SettingsStore {
         if let value = defaults.object(forKey: Key.hideDuplicateEmptyWorkspaces) as? Bool {
             settings.hideDuplicateEmptyWorkspaces = value
         }
+        if let value = defaults.object(forKey: Key.hapticFeedback) as? Bool { settings.hapticFeedback = value }
         return settings.normalized()
     }
 
@@ -122,5 +126,6 @@ public final class SettingsStore {
         defaults.set(settings.workspaceAcceleration, forKey: Key.workspaceAcceleration)
         defaults.set(settings.workspaceRowFraction, forKey: Key.workspaceRowFraction)
         defaults.set(settings.hideDuplicateEmptyWorkspaces, forKey: Key.hideDuplicateEmptyWorkspaces)
+        defaults.set(settings.hapticFeedback, forKey: Key.hapticFeedback)
     }
 }

@@ -40,11 +40,17 @@ private func log(_ touches: UnsafeBufferPointer<MTTouch>, timestamp: Double) {
     fflush(stdout)
 }
 
-/// Streams raw touch frames from every trackpad via the private MultitouchSupport framework.
+/// Streams raw touch frames from every trackpad via the private MultitouchSupport framework,
+/// and taps them with their haptic actuators.
 @MainActor
 final class MultitouchMonitor {
+    /// The actuation that `tap` plays: the lightest, measured with `--haptic-test`.
+    static let tapActuation: Int32 = 1
+
     private var deviceList: CFArray?
     private var devices: [MTDeviceRef] = []
+    /// Each trackpad's open actuator, by the identifier its frames are reported with.
+    private var actuators: [Int: MTActuator] = [:]
     private var wakeObserver: NSObjectProtocol?
 
     /// Calls `handler` on the main actor with a device identifier and each frame, in order.
@@ -78,12 +84,33 @@ final class MultitouchMonitor {
         for device in devices {
             MTRegisterContactFrameCallback(device, contactCallback)
             MTDeviceStart(device, 0)
+            if let actuator = Self.openActuator(for: device) {
+                actuators[Int(bitPattern: device)] = actuator
+            }
         }
-        NSLog("Conga: listening to %d multitouch device(s)", devices.count)
+        NSLog(
+            "Conga: listening to %d multitouch device(s), %d with haptics", devices.count, actuators.count)
         return !devices.isEmpty
     }
 
+    /// Taps the trackpad that reports frames as `device`, if it has an actuator.
+    func tap(device: Int) {
+        guard let actuator = actuators[device] else { return }
+        MTActuatorActuate(actuator, Self.tapActuation, 0, 0, 0)
+    }
+
+    private static func openActuator(for device: MTDeviceRef) -> MTActuator? {
+        var deviceID: UInt64 = 0
+        guard MTDeviceGetDeviceID(device, &deviceID) == 0,
+            let actuator = MTActuatorCreateFromDeviceID(deviceID)?.takeRetainedValue(),
+            MTActuatorOpen(actuator) == 0
+        else { return nil }
+        return actuator
+    }
+
     private func stopDevices() {
+        for actuator in actuators.values { MTActuatorClose(actuator) }
+        actuators = [:]
         for device in devices {
             MTUnregisterContactFrameCallback(device, contactCallback)
             MTDeviceStop(device)

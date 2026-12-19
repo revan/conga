@@ -25,6 +25,7 @@ open build/Conga.app
 build/Conga.app/Contents/MacOS/Conga --preview-overlay 1     # hold the overlay fully shown, on the windows
 build/Conga.app/Contents/MacOS/Conga --preview-overlay 1 --preview-raise 1   # with the workspace row open
 build/Conga.app/Contents/MacOS/Conga --log-touches > build/touches.log   # record raw touches and clicks (quit the running app first)
+build/Conga.app/Contents/MacOS/Conga --haptic-test 1 6   # play trackpad actuations, to compare by touch (a finger on the trackpad)
 ```
 
 Use `scripts/test.sh` rather than bare `swift test`: the machine this was built on has only
@@ -60,7 +61,7 @@ until it is trusted) and `brew install --cask revan/tap/conga`.
   - `GestureRecognizer` — touch frames → `.peek` (with how far it is raised) / `.peekReleased` / `.cancelled`.
   - `GestureDispatcher` — one recognizer per trackpad; moves the outline between the windows
     and the workspace row, focuses windows, switches workspaces, carries windows, emits
-    overlay updates.
+    overlay updates and haptic taps.
   - `Settings`, `SettingsStore` — values, clamping, `UserDefaults` persistence.
   - `ShellCommandRunner` — `/bin/sh -c`, fire and forget, `output(of:)` to read stdout, or
     `lines(of:)` to follow it line by line.
@@ -84,6 +85,7 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   be sandboxed, and the `MTTouch` struct layout in `CMultitouch.h` is reverse-engineered and
   could change with a macOS release. If gestures stop working after an OS update, look there
   first. Trackpads connected after launch are not picked up until the app restarts or the Mac wakes.
+  The haptic actuator functions (`MTActuator*`) come from the same framework (see **Haptics**).
 - **Coordinates are normalised.** Touch positions are 0...1 across the trackpad, so the
   thresholds in `Settings` are fractions of trackpad width (or height, for a swipe up), and
   the settings UI shows percent.
@@ -144,6 +146,22 @@ New behaviour goes in `CongaCore` with tests; the app target should only wire th
   0.2, smoothed over about 40 ms and capped at 8×, so a slow movement still steps one workspace
   per tenth and a quick one jumps several. The speed comes from `TouchFrame.timestamp`; frames
   with equal timestamps, as in most tests, are never accelerated. 0 in the settings turns it off.
+- **Haptics.** `GestureDispatcher.onHaptic` asks for a tap on the trackpad the gesture is
+  on: once per gesture when the overlay is first fully shown (a sideways swipe's trigger,
+  from which lifting acts rather than cancels), when the fingers move the outline to another
+  window or workspace, and when the outline moves between the windows and the workspace row,
+  including a carry opening the row. A step counts only when the seeker's step count changes
+  (`RowSeeker.steps`), so a refresh moving the outline does not tap, nor do fingers pushing
+  past the end of a row. Taps on one trackpad are at least
+  `GestureDispatcher.minimumTapInterval` (30 ms, by frame timestamps) apart, so an
+  accelerated swipe does not buzz; in tests, frames with equal timestamps tap only once.
+  Nothing taps on lift: a trackpad is felt only while touched. `Settings.hapticFeedback`
+  (on by default) turns it off. `NSHapticFeedbackManager` cannot be used: measured, it does
+  nothing while another app is frontmost, which during a gesture is always. So
+  `MultitouchMonitor` opens each trackpad's actuator (`MTDeviceGetDeviceID`,
+  `MTActuatorCreateFromDeviceID`, `MTActuatorOpen`) alongside its touch callback and plays
+  actuation 1, the lightest of those `--haptic-test` plays (1–6, 15, 16 by default; the
+  others felt longer).
 - **Workspace overlay data.** Each gesture that shows it runs `aerospace list-windows --all --json` once,
   shows the result with the previews from last time, then captures new previews and updates in
   place: the focused workspace's windows first, then all the others
